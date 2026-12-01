@@ -1,6 +1,8 @@
 # PixMQ — Design
 
-Status: design settled for the relay, the Juggler is still a sketch.
+Status: relay implemented and tested on hardware. Juggler: device layer
+(`internal/device`) and display bootstrap implemented; rendering, scenes,
+groups and Home Assistant are still a sketch.
 Hardware facts this design builds on are in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 PixMQ controls iDotMatrix BLE pixel displays (16x16, 32x32, 64x64) over MQTT.
@@ -183,7 +185,9 @@ display's acknowledgement on `rx` where the protocol needs one.
 - **Device layer:** the iDotMatrix protocol (port of the reference client):
   commands, upload chunking with the 16 byte header and CRC32, waiting for
   chunk acknowledgements on `rx` (5 s timeout), restarting an upload from
-  the first chunk after an error.
+  the first chunk after an error (one retry). One operation per display at
+  a time. A new connection is recognised by a new `since` in the status; a
+  relay republishing the same status after a broker reconnect is not one.
 - **Device bootstrap:** when a display's `status` changes to connected, send
   "set time" (keeps the clock right) and read the device info from the reply
   (firmware, panel size). Store the size in `pixmq/config/device/<id>` if it
@@ -362,3 +366,7 @@ without a central coordinator: every relay applies the same rule to the
   `pi`), which is in range of the displays. Cross-compile and copy:
   `GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build`.
 - `tools/probe` is the measurement tool used for docs/HARDWARE.md.
+- `tools/pixctl` drives one display through a relay with the Juggler's
+  device layer (`pixctl -device idm-d2206f test-gif 64`).
+- `go test ./...` runs the device layer against a simulated relay and
+  display, no hardware needed.

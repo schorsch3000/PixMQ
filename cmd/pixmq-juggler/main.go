@@ -1,0 +1,52 @@
+// Command pixmq-juggler renders content and plays it on iDotMatrix displays
+// through PixMQ relays. See DESIGN.md.
+package main
+
+import (
+	"flag"
+	"log/slog"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"pixmq/internal/juggler"
+)
+
+var version = "0.1.0-dev"
+
+func main() {
+	cfg := juggler.Config{Version: version}
+	flag.StringVar(&cfg.Broker, "broker", env("PIXMQ_BROKER", "tcp://localhost:1883"), "MQTT broker URL")
+	flag.StringVar(&cfg.Username, "username", env("PIXMQ_USERNAME", ""), "MQTT user name")
+	flag.StringVar(&cfg.Password, "password", env("PIXMQ_PASSWORD", ""), "MQTT password")
+	flag.StringVar(&cfg.Prefix, "prefix", env("PIXMQ_PREFIX", "pixmq"), "topic prefix")
+	debug := flag.Bool("debug", false, "debug logging")
+	flag.Parse()
+
+	level := slog.LevelInfo
+	if *debug {
+		level = slog.LevelDebug
+	}
+	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+
+	stop := make(chan struct{})
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-signals
+		close(stop)
+	}()
+
+	log.Info("starting", "version", version, "broker", cfg.Broker)
+	if err := juggler.New(cfg, log).Run(stop); err != nil {
+		log.Error("juggler failed", "err", err)
+		os.Exit(1)
+	}
+}
+
+func env(name, fallback string) string {
+	if v, ok := os.LookupEnv(name); ok {
+		return v
+	}
+	return fallback
+}

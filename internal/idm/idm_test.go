@@ -73,3 +73,10 @@ func TestParse(t *testing.T) {
 		t.Errorf("device info: %+v %v", info, ok)
 	}
 }
+
+func TestParseAdvertisement(t *testing.T) {
+	adv, ok := ParseAdvertisement([]byte{0x00, 0x70, 0x03, 0x04, 0x0f, 0x00, 0x01, 0x04})
+	if !ok || adv.Firmware != "4.15" || adv.ScreenType != 3 || adv.Size != 32 {
+		t.Errorf("advertisement: %+v %v", adv, ok)
+	}
+}

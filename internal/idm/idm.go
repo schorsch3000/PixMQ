@@ -131,6 +131,45 @@ type DeviceInfo struct {
 	ScreenType byte
 	Size       int // panel width and height in pixels, 0 if unknown
 	Protected  bool
+	Raw        []byte // the notification
+}
+
+// CompanyID is the manufacturer data key of the displays' advertisement, as
+// the relay publishes it (hex).
+const CompanyID = "5254"
+
+// Advertisement is what the manufacturer data of the advertisement tells
+// before connecting. The meaning of the bytes is inferred from two
+// firmware versions (docs/HARDWARE.md), not documented.
+type Advertisement struct {
+	Firmware   string
+	ScreenType byte
+	Size       int // 0 if unknown
+}
+
+// ParseAdvertisement interprets manufacturer data like
+// "00 70 03 04 0f 00 01 04": screen type 3, firmware 4.15.
+func ParseAdvertisement(data []byte) (Advertisement, bool) {
+	if len(data) < 5 {
+		return Advertisement{}, false
+	}
+	return Advertisement{
+		Firmware:   fmt.Sprintf("%d.%02d", data[3], data[4]),
+		ScreenType: data[2],
+		Size:       screenSize(data[2]),
+	}, true
+}
+
+func screenSize(screenType byte) int {
+	switch screenType {
+	case 1:
+		return 16
+	case 3:
+		return 32
+	case 4:
+		return 64
+	}
+	return 0
 }
 
 // ParseDeviceInfo interprets "09 00 01 80 <major> <minor> <?> <type> <password>".
@@ -141,15 +180,9 @@ func ParseDeviceInfo(n []byte) (DeviceInfo, bool) {
 	info := DeviceInfo{
 		Firmware:   fmt.Sprintf("%d.%02d", n[4], n[5]),
 		ScreenType: n[7],
+		Size:       screenSize(n[7]),
 		Protected:  n[8] == 1,
-	}
-	switch n[7] {
-	case 1:
-		info.Size = 16
-	case 3:
-		info.Size = 32
-	case 4:
-		info.Size = 64
+		Raw:        n,
 	}
 	return info, true
 }

@@ -98,7 +98,7 @@ func (j *Juggler) publishDiscovery() {
 		}
 
 		entity("light", "light", map[string]any{
-			"name":                      nil, // the device name
+			"name":                      "Display",
 			"command_topic":             base + "/cmd/power",
 			"payload_on":                "on",
 			"payload_off":               "off",

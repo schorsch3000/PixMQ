@@ -1,8 +1,9 @@
 # PixMQ — Design
 
-Status: relay implemented and tested on hardware. Juggler: device layer
-(`internal/device`) and display bootstrap implemented; rendering, scenes,
-groups and Home Assistant are still a sketch.
+Status (2026-12-01): relay and Juggler implemented and tested on hardware:
+stored and live scenes, groups with synchronised start, interactive mode,
+commands, Home Assistant discovery. Not yet: transitions, multi-relay
+arbitration. Usage: [README.md](README.md).
 Hardware facts this design builds on are in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 PixMQ controls iDotMatrix BLE pixel displays (16x16, 32x32, 64x64) over MQTT.

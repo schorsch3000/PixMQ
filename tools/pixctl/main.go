@@ -30,7 +30,11 @@ import (
 )
 
 func main() {
-	broker := flag.String("broker", "tcp://10.0.10.2:1883", "MQTT broker URL")
+	defaultBroker := "tcp://localhost:1883"
+	if b := os.Getenv("PIXMQ_BROKER"); b != "" {
+		defaultBroker = b
+	}
+	broker := flag.String("broker", defaultBroker, "MQTT broker URL (PIXMQ_BROKER)")
 	prefix := flag.String("prefix", "pixmq", "topic prefix")
 	id := flag.String("device", "", "device ID, e.g. idm-d2206f")
 	index := flag.Int("index", int(idm.IndexShowNow), "upload index: 0-11 storage slots, 13 show now")

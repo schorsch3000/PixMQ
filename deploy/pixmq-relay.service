@@ -1,0 +1,18 @@
+[Unit]
+Description=PixMQ Relay (iDotMatrix Bluetooth LE <-> MQTT)
+Documentation=https://github.com/IOKernel/idotmatrix-api-client
+After=bluetooth.service network-online.target
+Wants=bluetooth.service network-online.target
+
+[Service]
+# BlueZ on Debian and Raspberry Pi OS lets any user talk to it over D-Bus;
+# some distributions only allow the bluetooth group.
+DynamicUser=yes
+SupplementaryGroups=bluetooth
+EnvironmentFile=/etc/pixmq/pixmq.env
+ExecStart=/usr/local/bin/pixmq-relay
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

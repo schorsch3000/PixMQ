@@ -1,0 +1,200 @@
+# PixMQ
+
+PixMQ controls iDotMatrix Bluetooth LE pixel displays (16x16, 32x32, 64x64)
+over MQTT:
+
+- **pixmq-relay** — a small Bluetooth LE <-> MQTT bridge. Run one near your
+  displays (a Raspberry Pi with built-in Bluetooth is enough). It finds the
+  displays, keeps them connected and passes bytes back and forth.
+- **pixmq-juggler** — the brain. It renders scenes, groups, interactive
+  drawings, clocks and countdowns, and plays them on the displays through
+  the relays. It can run anywhere that reaches the broker.
+
+All configuration lives in MQTT as retained messages. Home Assistant finds
+the displays by MQTT discovery.
+
+How it works and why: [DESIGN.md](DESIGN.md). Measured hardware behaviour:
+[docs/HARDWARE.md](docs/HARDWARE.md).
+
+## Install
+
+Requirements: an MQTT broker with persistence enabled (Mosquitto:
+`persistence true`, otherwise the configuration is lost when the broker
+restarts), Go 1.27 to build, BlueZ on the relay machine.
+
+```sh
+make arm64        # Raspberry Pi 3/4/5, 64 bit OS (armv6 for a Pi Zero, amd64 for PCs)
+```
+
+On the relay machine (and the same for `pixmq-juggler` wherever it runs;
+both can run on the same Pi):
+
+```sh
+sudo install build/linux-arm64/pixmq-relay /usr/local/bin/
+sudo install -D -m 600 deploy/pixmq.env /etc/pixmq/pixmq.env   # set PIXMQ_BROKER
+sudo install -m 644 deploy/pixmq-relay.service /etc/systemd/system/
+sudo systemctl enable --now pixmq-relay
+```
+
+If Bluetooth is blocked: `sudo rfkill unblock bluetooth`.
+
+Settings come from `/etc/pixmq/pixmq.env` or flags (`-help`): broker URL and
+credentials, topic prefix (default `pixmq`), relay ID (default: host name),
+Bluetooth adapter, Home Assistant prefix (default `homeassistant`, empty
+disables discovery), `TZ` for clocks. The Juggler loads asset URLs over http
+and https; `-allow-file-urls` also allows `file://`.
+
+Displays need no pairing. Within a minute after the relay starts they show
+up as `pixmq/device/idm-xxxxxx/...` (the last 6 hex digits of the address,
+as in the display's name `IDM-XXXXXX`). Use one power supply per display
+that can deliver its peak current: weak supplies make them reboot.
+
+## Configuration
+
+Retained JSON documents under `pixmq/config/`. Publish them with any MQTT
+client, e.g.
+
+```sh
+mosquitto_pub -r -t pixmq/config/screen/idm-d2206f -m '{"v":1,"mode":"scene","scene":"morning"}'
+```
+
+An empty retained message deletes a document.
+
+### Displays: `pixmq/config/device/<id>`
+
+```json
+{"v": 1, "name": "Kitchen", "rotation": 90, "gamma": 2.2, "enabled": true}
+```
+
+| Field | |
+|---|---|
+| `name` | name in Home Assistant |
+| `size` | panel size; filled in by the Juggler from the display |
+| `rotation` | `0`, `90`, `180`, `270`: degrees clockwise every picture is turned |
+| `gamma` | colour correction, default `2.2`, `1` turns it off |
+| `enabled` | `false`: the relay disconnects the display and leaves it alone, e.g. to use the official app |
+
+### Scenes: `pixmq/config/scene/<id>`
+
+A playlist, played in a loop.
+
+```json
+{"v": 1, "name": "Morning", "items": [
+  {"type": "image", "url": "https://example.com/sun.png", "duration": "10s"},
+  {"type": "animation", "url": "https://example.com/coffee.gif", "loops": 3},
+  {"type": "canvas", "duration": "30s", "layers": [
+    {"op": "fill", "color": "#001030"},
+    {"op": "text", "text": "{{time:15:04}}", "rect": [0, 6, 32, 7], "align": "center"},
+    {"op": "text", "text": "{{countdown:2026-12-24T18:00:00+01:00}}", "rect": [0, 18, 32, 7], "align": "center"}
+  ]},
+  {"type": "scene", "ref": "weather"}
+]}
+```
+
+| Item | |
+|---|---|
+| `image` | still image (PNG, JPEG, GIF), `duration` (default 10s), `fit` |
+| `animation` | GIF, `duration` or `loops` (default 1), `fit` |
+| `canvas` | drawn with the operations of interactive mode (`layers`), `duration` |
+| `scene` | the items of another scene (`ref`) |
+
+`fit`: `contain` (default, whole picture with black bars), `cover` (fills,
+cropped), `stretch`.
+
+Text placeholders: `{{time:LAYOUT}}` with a
+[Go time layout](https://pkg.go.dev/time#pkg-constants) (`15:04:05`,
+`02.01.2006`), `{{countdown:RFC3339 time}}` (`04:05:06`, `3d 04:05`).
+
+**Playback.** A scene with at most 12 items, no placeholders and only
+durations in steps of 5 seconds (5s, 10s, 15s, ...) is stored in the
+display: it plays on its own, without Bluetooth traffic. Everything else is
+played live by the Juggler, which uploads each item when it is due (about
+0.3 s for a still, 4 KB per second for GIFs; the display freezes during an
+upload).
+
+### Groups: `pixmq/config/group/<id>`
+
+```json
+{"v": 1, "name": "Wall", "type": "mirror", "members": ["idm-d2206f", "idm-622bf5"]}
+{"v": 1, "name": "Wall", "type": "tiled", "members": [
+  {"device": "idm-622bf5", "x": 0, "y": 0},
+  {"device": "idm-d2206f", "x": 35, "y": 0}]}
+```
+
+`mirror` shows the same on all members, `tiled` spreads one picture over
+them (`x`, `y`: the top left pixel of each display on the group's canvas).
+Leave gaps for the frames of the displays (`35` instead of `32` above). The
+members start their cycles together (within a few milliseconds).
+
+### Screens: `pixmq/config/screen/<id>`
+
+What a display (screen ID = device ID) or a group (screen ID = group ID)
+shows:
+
+```json
+{"v": 1, "mode": "scene", "scene": "morning", "power": true, "brightness": 80}
+{"v": 1, "mode": "interactive"}
+```
+
+A configured group screen controls its members; their own screen configs
+wait until the group screen is deleted.
+
+## Commands
+
+`pixmq/screen/<id>/cmd/<command>`, plain payload. They update the screen
+config, so the state survives reboots.
+
+| Command | Payload |
+|---|---|
+| `power` | `on`, `off` |
+| `brightness` | `5` to `100` (`0` switches off) |
+| `scene` | scene ID, switches to scene mode |
+| `mode` | `scene`, `interactive` |
+
+The answer comes on `pixmq/screen/<id>/result`, the current state on
+`pixmq/screen/<id>/state` (retained).
+
+## Interactive mode
+
+In interactive mode, `pixmq/screen/<id>/draw` takes draw operations (one
+JSON object or an array). They paint into named layers (`"layer"`, default
+`main`, stacked in the order they were created); the Juggler shows the
+result about 0.3 s later. Each operation may carry an `"id"`, which the
+result on `pixmq/screen/<id>/result` echoes.
+
+```sh
+mosquitto_pub -t pixmq/screen/idm-d2206f/draw -m '[
+  {"layer": "bg", "op": "fill", "color": "#001030"},
+  {"layer": "clock", "op": "text", "text": "12:45", "rect": [0, 2, 32, 7], "align": "center"}]'
+mosquitto_pub -t pixmq/screen/idm-d2206f/draw -m '[
+  {"layer": "clock", "op": "clear"},
+  {"layer": "clock", "op": "text", "text": "12:46", "rect": [0, 2, 32, 7], "align": "center"}]'
+```
+
+| Operation | Fields |
+|---|---|
+| `fill` | `color` |
+| `pixel` | `x`, `y`, `color` |
+| `line` | `x`, `y`, `x2`, `y2`, `width`, `color` |
+| `rect` | `rect` `[x, y, w, h]`, `fill`, `width`, `color` |
+| `circle` | `x`, `y` (centre), `r`, `fill`, `color` |
+| `text` | `text` (`\n` for lines), `x`, `y` or `rect` (centred vertically), `align` (`left`, `center`, `right`), `font` (`small` 3x5, `medium` 7x13), `color` |
+| `image` | `url` (PNG, JPEG, GIF; GIFs animate the layer), `rect`, `fit` |
+| `clear` | empties the layer |
+| `remove` | deletes the layer |
+
+Every operation takes `alpha` (0 to 1). Colours: `#rgb`, `#rrggbb`,
+`#rrggbbaa` or `black`, `white`, `red`, `green`, `blue`, `yellow`, `cyan`,
+`magenta`, `orange`, `purple`, `gray`.
+
+## Home Assistant
+
+With discovery enabled every display and every group appears as a device
+with a light (on/off, brightness), a brightness number, a mode select and a
+scene select.
+
+## Tools
+
+- `pixctl -device idm-d2206f info|brightness 50|on|off|show file.png|test-gif 64|delete 0 1`
+  talks to one display through a relay.
+- `tools/probe` measures Bluetooth behaviour directly (see docs/HARDWARE.md).

@@ -1,2 +1,4 @@
 .az/
 .idea/
+*.log
+build/

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"math"
 	"time"
 
@@ -53,11 +54,15 @@ func Parse(data []byte) (*Scene, error) {
 	return &s, nil
 }
 
-// Target describes the display a scene is rendered for.
+// Target describes the display a scene is rendered for. The scene is
+// rendered on a canvas of Width x Height; a display of a tiled group gets
+// its part of it (Crop), all others the whole canvas.
 type Target struct {
-	Size     int // panel width and height in pixels
-	Rotation int     // degrees clockwise, applied to every frame
-	Gamma    float64 // colour correction, 0 or 1 for none
+	Width    int
+	Height   int
+	Crop     image.Rectangle // empty: the whole canvas
+	Rotation int             // degrees clockwise, applied to every frame
+	Gamma    float64         // colour correction, 0 or 1 for none
 }
 
 // Fetch returns the bytes of an asset URL.
@@ -111,8 +116,11 @@ func compileItem(ctx context.Context, item Item, t Target, fetch Fetch) (StoredI
 	if err != nil {
 		return StoredItem{}, fmt.Errorf("decode %s: %w", item.URL, err)
 	}
-	if media, err = render.Scale(media, t.Size, item.Fit); err != nil {
+	if media, err = render.Scale(media, t.Width, t.Height, item.Fit); err != nil {
 		return StoredItem{}, err
+	}
+	if !t.Crop.Empty() {
+		media = render.Crop(media, t.Crop)
 	}
 	if media, err = render.Rotate(media, t.Rotation); err != nil {
 		return StoredItem{}, err

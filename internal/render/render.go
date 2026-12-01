@@ -114,40 +114,45 @@ func clone(img *image.RGBA) *image.RGBA {
 
 // Fit modes.
 const (
-	Contain = "contain" // whole image visible, black bars if not square
-	Cover   = "cover"   // fills the panel, cropped in the middle
-	Stretch = "stretch" // fills the panel, distorted
+	Contain = "contain" // whole image visible, black bars where it does not fill
+	Cover   = "cover"   // fills the canvas, cropped in the middle
+	Stretch = "stretch" // fills the canvas, distorted
 )
 
-// Scale renders every frame onto a black square of size pixels. Upscaling
-// keeps hard pixel edges (pixel art), downscaling smooths.
-func Scale(m *Media, size int, fit string) (*Media, error) {
+// Scale renders every frame onto a black canvas of width x height pixels.
+// Upscaling keeps hard pixel edges (pixel art), downscaling smooths.
+func Scale(m *Media, width, height int, fit string) (*Media, error) {
 	if len(m.Frames) == 0 {
 		return nil, errors.New("no frames")
+	}
+	if width <= 0 || height <= 0 {
+		return nil, fmt.Errorf("invalid canvas %dx%d", width, height)
 	}
 	src := m.Frames[0].Image.Bounds()
 	sw, sh := src.Dx(), src.Dy()
 	if sw == 0 || sh == 0 {
 		return nil, errors.New("empty image")
 	}
-	target := image.Rect(0, 0, size, size)
+	target := image.Rect(0, 0, width, height)
 	var dst image.Rectangle
 	crop := src
 	switch fit {
 	case "", Contain:
-		if sw >= sh {
-			h := max(1, sh*size/sw)
-			dst = image.Rect(0, (size-h)/2, size, (size-h)/2+h)
+		if sw*height >= sh*width { // source is wider than the canvas
+			h := max(1, sh*width/sw)
+			dst = image.Rect(0, (height-h)/2, width, (height-h)/2+h)
 		} else {
-			w := max(1, sw*size/sh)
-			dst = image.Rect((size-w)/2, 0, (size-w)/2+w, size)
+			w := max(1, sw*height/sh)
+			dst = image.Rect((width-w)/2, 0, (width-w)/2+w, height)
 		}
 	case Cover:
 		dst = target
-		if sw > sh {
-			crop = image.Rect((sw-sh)/2, 0, (sw-sh)/2+sh, sh)
+		if sw*height > sh*width {
+			w := sh * width / height
+			crop = image.Rect((sw-w)/2, 0, (sw-w)/2+w, sh)
 		} else {
-			crop = image.Rect(0, (sh-sw)/2, sw, (sh-sw)/2+sw)
+			h := sw * height / width
+			crop = image.Rect(0, (sh-h)/2, sw, (sh-h)/2+h)
 		}
 	case Stretch:
 		dst = target
@@ -167,6 +172,19 @@ func Scale(m *Media, size int, fit string) (*Media, error) {
 		out.Frames = append(out.Frames, Frame{Image: img, Delay: f.Delay})
 	}
 	return out, nil
+}
+
+// Crop cuts a rectangle out of every frame, e.g. one display's part of a
+// tiled group. Areas outside the frames are black.
+func Crop(m *Media, r image.Rectangle) *Media {
+	out := &Media{}
+	for _, f := range m.Frames {
+		img := image.NewRGBA(image.Rect(0, 0, r.Dx(), r.Dy()))
+		draw.Draw(img, img.Bounds(), image.Black, image.Point{}, draw.Src)
+		draw.Draw(img, img.Bounds(), f.Image, r.Min, draw.Src)
+		out.Frames = append(out.Frames, Frame{Image: img, Delay: f.Delay})
+	}
+	return out
 }
 
 // Rotate turns every frame clockwise by 0, 90, 180 or 270 degrees.

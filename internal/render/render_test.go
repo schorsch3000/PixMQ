@@ -25,7 +25,7 @@ func TestScaleAndRotate(t *testing.T) {
 	}
 	m := &Media{Frames: []Frame{{Image: src}}}
 
-	contain, err := Scale(m, 8, Contain)
+	contain, err := Scale(m, 8, 8, Contain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestScaleAndRotate(t *testing.T) {
 		t.Errorf("contain: right %v, want blue", got)
 	}
 
-	cover, _ := Scale(m, 8, Cover)
+	cover, _ := Scale(m, 8, 8, Cover)
 	if got := cover.Frames[0].Image.RGBAAt(0, 0); got != (color.RGBA{255, 0, 0, 255}) {
 		t.Errorf("cover: corner %v, want red", got)
 	}
@@ -70,7 +70,7 @@ func TestGIFRoundTrip(t *testing.T) {
 	if len(m.Frames) != 8 || !m.Animated() {
 		t.Fatalf("decoded %d frames", len(m.Frames))
 	}
-	scaled, err := Scale(m, 32, Contain)
+	scaled, err := Scale(m, 32, 32, Contain)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,4 +131,26 @@ func abs(v int) int {
 		return -v
 	}
 	return v
+}
+
+func TestTiled(t *testing.T) {
+	// a 2x1 picture spread over two 4x4 displays side by side
+	src := image.NewRGBA(image.Rect(0, 0, 2, 1))
+	src.SetRGBA(0, 0, color.RGBA{255, 0, 0, 255})
+	src.SetRGBA(1, 0, color.RGBA{0, 0, 255, 255})
+	wide, err := Scale(&Media{Frames: []Frame{{Image: src}}}, 8, 4, Contain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := Crop(wide, image.Rect(0, 0, 4, 4)).Frames[0].Image
+	right := Crop(wide, image.Rect(4, 0, 8, 4)).Frames[0].Image
+	if left.Bounds() != image.Rect(0, 0, 4, 4) {
+		t.Fatalf("crop bounds %v", left.Bounds())
+	}
+	if got := left.RGBAAt(1, 1); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("left display %v, want red", got)
+	}
+	if got := right.RGBAAt(1, 1); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("right display %v, want blue", got)
+	}
 }

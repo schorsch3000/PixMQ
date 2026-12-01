@@ -4,8 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"hash/crc32"
+	"image"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
@@ -25,12 +29,36 @@ const (
 	settle = 500 * time.Millisecond
 )
 
-// screenConfig is pixmq/config/screen/<id>. So far a screen is a single
-// display: the screen ID is the device ID.
+// screenConfig is pixmq/config/screen/<id>. A screen is a single display
+// (the screen ID is the device ID) or a group (the group ID).
 type screenConfig struct {
 	V     int    `json:"v"`
 	Mode  string `json:"mode"` // scene, interactive
 	Scene string `json:"scene"`
+}
+
+// groupConfig is pixmq/config/group/<id>.
+type groupConfig struct {
+	V       int           `json:"v"`
+	Name    string        `json:"name"`
+	Type    string        `json:"type"` // mirror, tiled
+	Members []groupMember `json:"members"`
+}
+
+// groupMember is a device ID (mirror) or {"device","x","y"} (tiled: the
+// position of the display's top left pixel on the group's canvas).
+type groupMember struct {
+	Device string `json:"device"`
+	X      int    `json:"x"`
+	Y      int    `json:"y"`
+}
+
+func (m *groupMember) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		return json.Unmarshal(data, &m.Device)
+	}
+	type plain groupMember
+	return json.Unmarshal(data, (*plain)(m))
 }
 
 // screenState is pixmq/screen/<id>/state.
@@ -40,8 +68,16 @@ type screenState struct {
 	Scene    string    `json:"scene,omitempty"`
 	Playback string    `json:"playback,omitempty"` // stored
 	Items    int       `json:"items,omitempty"`
+	Members  string    `json:"members,omitempty"` // connected displays of a group
 	Error    string    `json:"error,omitempty"`
 	Since    time.Time `json:"since"`
+}
+
+// slotState is what the Juggler knows about a display's slots beyond the
+// device layer's cache. Guarded by Juggler.mu.
+type slotState struct {
+	since time.Time // connection the knowledge refers to
+	used  int       // slots 0 to used-1 hold the scene, the others are empty
 }
 
 func (j *Juggler) onSceneConfig(_ mqtt.Client, msg mqtt.Message) {
@@ -79,27 +115,71 @@ func (j *Juggler) onScreenConfig(_ mqtt.Client, msg mqtt.Message) {
 		j.screens[id] = cfg
 	}
 	j.mu.Unlock()
-	j.kick(id)
+	j.kickAll() // a group screen takes its members from other screens
 }
 
-// player brings one display to the state its screen config asks for. Its
-// fields are owned by its goroutine.
-type player struct {
-	d    *device.Device
-	wake chan struct{}
-
-	since time.Time // connection the slot knowledge below refers to
-	used  int       // slots 0 to used-1 hold the scene, the others are empty
-	state screenState
-}
-
-// kick makes the player of a display check its state. It never blocks.
-func (j *Juggler) kick(deviceID string) {
+func (j *Juggler) onGroupConfig(_ mqtt.Client, msg mqtt.Message) {
+	id := strings.TrimPrefix(msg.Topic(), j.topic("config", "group")+"/")
+	var cfg groupConfig
+	if len(msg.Payload()) > 0 {
+		if err := json.Unmarshal(msg.Payload(), &cfg); err != nil {
+			j.log.Warn("invalid group config", "group", id, "err", err)
+			return
+		}
+		if cfg.Type != "mirror" && cfg.Type != "tiled" {
+			j.log.Warn("invalid group config", "group", id, "err", fmt.Sprintf("unknown type %q", cfg.Type))
+			return
+		}
+	}
 	j.mu.Lock()
-	p := j.players[deviceID]
+	if len(msg.Payload()) == 0 {
+		delete(j.groups, id)
+	} else {
+		j.groups[id] = cfg
+	}
+	j.mu.Unlock()
+	j.kickAll()
+}
+
+// ownerLocked returns the screen that controls a display: a group screen in
+// scene mode that has it as a member (the first by ID), else the display's
+// own screen.
+func (j *Juggler) ownerLocked(deviceID string) string {
+	var owners []string
+	for id, g := range j.groups {
+		if s, ok := j.screens[id]; !ok || s.Mode != "scene" {
+			continue
+		}
+		for _, m := range g.Members {
+			if m.Device == deviceID {
+				owners = append(owners, id)
+			}
+		}
+	}
+	if len(owners) == 0 {
+		return deviceID
+	}
+	slices.Sort(owners)
+	return owners[0]
+}
+
+// player brings one screen to the state its config asks for. Its fields are
+// owned by its goroutine.
+type player struct {
+	screen string
+	wake   chan struct{}
+
+	members string // connected members at the last synchronised start
+	state   screenState
+}
+
+// kick makes the player of a screen check its state. It never blocks.
+func (j *Juggler) kick(screen string) {
+	j.mu.Lock()
+	p := j.players[screen]
 	if p == nil {
-		p = &player{d: j.bus.Device(deviceID), wake: make(chan struct{}, 1)}
-		j.players[deviceID] = p
+		p = &player{screen: screen, wake: make(chan struct{}, 1)}
+		j.players[screen] = p
 		go j.play(p)
 	}
 	j.mu.Unlock()
@@ -109,9 +189,27 @@ func (j *Juggler) kick(deviceID string) {
 	}
 }
 
+// kickDevice kicks the screen that controls a display.
+func (j *Juggler) kickDevice(deviceID string) {
+	j.mu.Lock()
+	screen := j.ownerLocked(deviceID)
+	j.mu.Unlock()
+	j.kick(screen)
+}
+
+// kickAll kicks every configured screen and every display.
 func (j *Juggler) kickAll() {
+	j.mu.Lock()
+	screens := map[string]bool{}
+	for id := range j.screens {
+		screens[id] = true
+	}
+	j.mu.Unlock()
 	for _, d := range j.bus.Devices() {
-		j.kick(d.ID)
+		screens[d.ID] = true
+	}
+	for id := range screens {
+		j.kick(id)
 	}
 }
 
@@ -123,40 +221,40 @@ func (j *Juggler) play(p *player) {
 		default:
 		}
 		if err := j.apply(p); err != nil {
-			j.log.Warn("playback failed", "device", p.d.ID, "err", err, "retry_in", retryAfter)
-			time.AfterFunc(retryAfter, func() { j.kick(p.d.ID) })
+			j.log.Warn("playback failed", "screen", p.screen, "err", err, "retry_in", retryAfter)
+			time.AfterFunc(retryAfter, func() { j.kick(p.screen) })
 		}
 	}
 }
 
-// apply uploads what the screen's scene needs and is not on the display yet.
+// member is one display of a screen with what it needs to render.
+type member struct {
+	d      *device.Device
+	target scene.Target
+	items  []scene.StoredItem
+
+	uploaded int
+	restart  bool // the display needs its cycle restarted
+}
+
+// apply uploads what the screen's scene needs and is not on its displays
+// yet, and starts the displays of a group together.
 func (j *Juggler) apply(p *player) error {
-	d := p.d
-	if !d.Connected() {
-		return nil
-	}
 	j.mu.Lock()
-	cfg, configured := j.screens[d.ID]
+	cfg, configured := j.screens[p.screen]
 	sc := j.scenes[cfg.Scene]
-	target := scene.Target{Size: j.panelSizes[d.ID], Gamma: render.DefaultGamma}
-	if dc := j.deviceConfigs[d.ID]; dc != nil {
-		if size, ok := dc["size"].(float64); ok && size > 0 {
-			target.Size = int(size)
-		}
-		if rotation, ok := dc["rotation"].(float64); ok {
-			target.Rotation = int(rotation)
-		}
-		if gamma, ok := dc["gamma"].(float64); ok {
-			target.Gamma = gamma
-		}
+	group, isGroup := j.groups[p.screen]
+	var members []*member
+	if isGroup {
+		members = j.groupMembersLocked(p.screen, group)
+	} else if j.ownerLocked(p.screen) == p.screen {
+		size := j.sizeLocked(p.screen)
+		members = []*member{{d: j.bus.Device(p.screen), target: j.targetLocked(p.screen, size, size)}}
 	}
 	j.mu.Unlock()
 
 	if !configured || cfg.Mode != "scene" {
 		return nil // interactive mode is not implemented yet
-	}
-	if target.Size == 0 {
-		return nil // the bootstrap kicks again once the size is known
 	}
 	state := screenState{V: 1, Mode: cfg.Mode, Scene: cfg.Scene, Playback: "stored"}
 	if sc == nil {
@@ -164,65 +262,199 @@ func (j *Juggler) apply(p *player) error {
 		j.publishState(p, state)
 		return nil
 	}
+	var ready []*member
+	var names []string
+	for _, m := range members {
+		// the bootstrap kicks again once the display is there and its size known
+		if m.d.Connected() && m.target.Width > 0 && m.target.Height > 0 {
+			ready = append(ready, m)
+			names = append(names, m.d.ID)
+		}
+	}
+	if len(ready) == 0 {
+		return nil
+	}
+	if isGroup {
+		state.Members = strings.Join(names, ",")
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), applyTimeout)
 	defer cancel()
-	stored, err := scene.CompileStored(ctx, sc, target, j.assets.Get)
-	if err != nil {
-		state.Error = err.Error()
-		j.publishState(p, state)
-		if errors.Is(err, scene.ErrNotStorable) {
-			return nil // retrying does not help
+	for _, m := range ready {
+		stored, err := scene.CompileStored(ctx, sc, m.target, j.assets.Get)
+		if err != nil {
+			state.Error = err.Error()
+			j.publishState(p, state)
+			if errors.Is(err, scene.ErrNotStorable) {
+				return nil // retrying does not help
+			}
+			return err
 		}
-		return err
+		m.items = stored.Items
 	}
-	state.Items = len(stored.Items)
-
-	since := d.Status().Since
-	if !since.Equal(p.since) {
-		p.since, p.used = since, idm.Slots // unknown slots, clean them all
-	}
+	state.Items = len(ready[0].items)
 
 	start := time.Now()
-	uploaded := 0
-	for i, item := range stored.Items {
-		if s, ok := d.Slot(byte(i)); ok && s.Type == item.Type && s.CRC == crc32.ChecksumIEEE(item.Data) && s.Seconds == item.Seconds {
-			continue
-		}
-		if err := d.Upload(ctx, item.Type, item.Data, byte(i), item.Seconds); err != nil {
+	if err := forEach(ready, func(m *member) error { return j.store(ctx, m) }); err != nil {
+		state.Error = err.Error()
+		j.publishState(p, state)
+		return err
+	}
+
+	// Start the cycles: a group always together after any change, a
+	// single display only if something else is shown now.
+	uploaded, restart := 0, false
+	for _, m := range ready {
+		uploaded += m.uploaded
+		restart = restart || m.restart
+	}
+	sync := isGroup && len(ready) > 1 && (uploaded > 0 || restart || state.Members != p.members)
+	if sync || (!isGroup && restart) {
+		if err := j.restart(ctx, ready); err != nil {
 			state.Error = err.Error()
 			j.publishState(p, state)
 			return err
 		}
-		uploaded++
 	}
-	if _, showing := d.Slot(idm.IndexShowNow); showing && uploaded == 0 {
-		// something else is shown now: re-storing an item restarts the cycle
-		item := stored.Items[0]
-		if err := d.Upload(ctx, item.Type, item.Data, 0, item.Seconds); err != nil {
-			return err
+	p.members = state.Members
+
+	if uploaded > 0 || sync {
+		j.log.Info("scene stored", "screen", p.screen, "scene", cfg.Scene, "displays", strings.Join(names, ","),
+			"items", state.Items, "uploaded", uploaded, "synchronised", sync, "took", time.Since(start).Round(time.Millisecond))
+	}
+	j.publishState(p, state)
+	return nil
+}
+
+// groupMembersLocked lists the displays a group screen controls with their
+// render targets.
+func (j *Juggler) groupMembersLocked(id string, g groupConfig) []*member {
+	var canvas image.Rectangle
+	if g.Type == "tiled" {
+		for _, m := range g.Members {
+			size := j.sizeLocked(m.Device)
+			canvas = canvas.Union(image.Rect(m.X, m.Y, m.X+size, m.Y+size))
 		}
 	}
+	var members []*member
+	for _, gm := range g.Members {
+		if j.ownerLocked(gm.Device) != id {
+			continue // controlled by another group
+		}
+		size := j.sizeLocked(gm.Device)
+		t := j.targetLocked(gm.Device, size, size)
+		if g.Type == "tiled" {
+			t.Width, t.Height = canvas.Max.X, canvas.Max.Y
+			t.Crop = image.Rect(gm.X, gm.Y, gm.X+size, gm.Y+size)
+			if size == 0 {
+				t.Width = 0 // not renderable before the size is known
+			}
+		}
+		members = append(members, &member{d: j.bus.Device(gm.Device), target: t})
+	}
+	return members
+}
 
-	// Delete what is left of a longer scene. Never all slots: the scene has
-	// at least one item.
+// sizeLocked is a display's panel size: from its config, else from its
+// device info, 0 if unknown.
+func (j *Juggler) sizeLocked(deviceID string) int {
+	if size, ok := j.deviceConfigs[deviceID]["size"].(float64); ok && size > 0 {
+		return int(size)
+	}
+	return j.panelSizes[deviceID]
+}
+
+// targetLocked is the render target of a display with its rotation and
+// colour correction.
+func (j *Juggler) targetLocked(deviceID string, width, height int) scene.Target {
+	t := scene.Target{Width: width, Height: height, Gamma: render.DefaultGamma}
+	dc := j.deviceConfigs[deviceID]
+	if rotation, ok := dc["rotation"].(float64); ok {
+		t.Rotation = int(rotation)
+	}
+	if gamma, ok := dc["gamma"].(float64); ok {
+		t.Gamma = gamma
+	}
+	return t
+}
+
+// store uploads the items a display does not hold yet and deletes the slots
+// a longer scene left behind.
+func (j *Juggler) store(ctx context.Context, m *member) error {
+	d := m.d
+	since := d.Status().Since
+	j.mu.Lock()
+	st := j.slots[d.ID]
+	if st == nil || !st.since.Equal(since) {
+		st = &slotState{since: since, used: idm.Slots} // unknown slots, clean them all
+		j.slots[d.ID] = st
+	}
+	used := st.used
+	j.mu.Unlock()
+
+	for i, item := range m.items {
+		if s, ok := d.Slot(byte(i)); ok && s.Type == item.Type && s.CRC == crc32.ChecksumIEEE(item.Data) && s.Seconds == item.Seconds {
+			continue
+		}
+		if err := d.Upload(ctx, item.Type, item.Data, byte(i), item.Seconds); err != nil {
+			return fmt.Errorf("%s: %w", d.ID, err)
+		}
+		m.uploaded++
+	}
+	if _, showing := d.Slot(idm.IndexShowNow); showing && m.uploaded == 0 {
+		m.restart = true // something else is shown now
+	}
+
+	// Never delete all slots: the scene has at least one item.
 	var stale []byte
-	for i := len(stored.Items); i < p.used; i++ {
+	for i := len(m.items); i < used; i++ {
 		stale = append(stale, byte(i))
 	}
 	if len(stale) > 0 {
 		if err := d.DeleteSlots(ctx, stale...); err != nil {
-			return err
+			return fmt.Errorf("%s: %w", d.ID, err)
 		}
 	}
-	p.used = len(stored.Items)
-
-	if uploaded > 0 || len(stale) > 0 {
-		j.log.Info("scene stored", "device", d.ID, "scene", cfg.Scene, "items", len(stored.Items),
-			"uploaded", uploaded, "deleted", len(stale), "took", time.Since(start).Round(time.Millisecond))
-	}
-	j.publishState(p, state)
+	j.mu.Lock()
+	st.used = len(m.items)
+	j.mu.Unlock()
 	return nil
+}
+
+// restart starts the slot cycles of the displays at the same moment by
+// storing their first item again. The displays already hold it, so this is
+// a single short chunk; measured: within ~2 ms on one relay.
+func (j *Juggler) restart(ctx context.Context, members []*member) error {
+	gate := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make([]error, len(members))
+	for i, m := range members {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			item := m.items[0]
+			<-gate
+			errs[i] = m.d.Upload(ctx, item.Type, item.Data, 0, item.Seconds)
+		}()
+	}
+	close(gate)
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
+// forEach runs f for all members in parallel and returns the errors.
+func forEach(members []*member, f func(*member) error) error {
+	var wg sync.WaitGroup
+	errs := make([]error, len(members))
+	for i, m := range members {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = f(m)
+		}()
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 // publishState publishes the screen state when it changed.
@@ -231,6 +463,6 @@ func (j *Juggler) publishState(p *player, s screenState) {
 	if s != p.state || s.Since.IsZero() {
 		s.Since = time.Now().UTC()
 		p.state = s
-		j.publish(j.topic("screen", p.d.ID, "state"), true, s)
+		j.publish(j.topic("screen", p.screen, "state"), true, s)
 	}
 }

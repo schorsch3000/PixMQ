@@ -3,7 +3,7 @@
 //
 // Implemented so far: the display bootstrap (set the clock, read the device
 // info, record the panel size in <prefix>/config/device/<id>) and the stored
-// playback of scenes on single displays (playback.go).
+// playback of scenes on single displays and groups (playback.go).
 package juggler
 
 import (
@@ -57,7 +57,9 @@ type Juggler struct {
 	panelSizes    map[string]int            // by device ID, from the device info
 	scenes        map[string]*scene.Scene
 	screens       map[string]screenConfig
-	players       map[string]*player // by device ID
+	groups        map[string]groupConfig
+	players       map[string]*player    // by screen ID
+	slots         map[string]*slotState // by device ID
 }
 
 // New creates the Juggler. Call Run to start it.
@@ -72,7 +74,9 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 		panelSizes:    map[string]int{},
 		scenes:        map[string]*scene.Scene{},
 		screens:       map[string]screenConfig{},
+		groups:        map[string]groupConfig{},
 		players:       map[string]*player{},
+		slots:         map[string]*slotState{},
 	}
 }
 
@@ -119,6 +123,7 @@ func (j *Juggler) mqttOptions() *mqtt.ClientOptions {
 			j.topic("config", "device", "+"): j.onDeviceConfig,
 			j.topic("config", "scene", "+"):  j.onSceneConfig,
 			j.topic("config", "screen", "+"): j.onScreenConfig,
+			j.topic("config", "group", "+"):  j.onGroupConfig,
 		} {
 			if t := c.Subscribe(filter, qos, handler); t.Wait() && t.Error() != nil {
 				j.log.Error("subscribe", "topic", filter, "err", t.Error())
@@ -178,7 +183,7 @@ func (j *Juggler) onDeviceConfig(_ mqtt.Client, msg mqtt.Message) {
 		j.deviceConfigs[id] = cfg
 	}
 	j.mu.Unlock()
-	j.kick(id)
+	j.kickDevice(id)
 }
 
 // bootstrap prepares a display that just connected.
@@ -194,7 +199,7 @@ func (j *Juggler) bootstrap(d *device.Device) {
 	j.log.Info("display connected", "device", d.ID, "relay", d.Status().Relay,
 		"firmware", info.Firmware, "size", info.Size, "protected", info.Protected, "reply", fmt.Sprintf("%x", info.Raw))
 	if info.Size == 0 {
-		j.kick(d.ID)
+		j.kickDevice(d.ID)
 		return
 	}
 
@@ -214,5 +219,5 @@ func (j *Juggler) bootstrap(d *device.Device) {
 	if !known {
 		j.publish(j.topic("config", "device", d.ID), true, cfg)
 	}
-	j.kick(d.ID)
+	j.kickDevice(d.ID)
 }

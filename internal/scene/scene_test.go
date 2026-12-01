@@ -29,7 +29,7 @@ func TestCompileStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, err := CompileStored(context.Background(), s, Target{Size: 32, Rotation: 90}, fetch)
+	stored, err := CompileStored(context.Background(), s, Target{Width: 32, Height: 32, Rotation: 90}, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestNotStorable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if _, err := CompileStored(context.Background(), s, Target{Size: 32}, fetch); !errors.Is(err, ErrNotStorable) {
+		if _, err := CompileStored(context.Background(), s, Target{Width: 32, Height: 32}, fetch); !errors.Is(err, ErrNotStorable) {
 			t.Errorf("%s: got %v, want ErrNotStorable", name, err)
 		}
 	}

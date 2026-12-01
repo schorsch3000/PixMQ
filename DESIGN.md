@@ -312,6 +312,19 @@ good enough, a scheduled send time on the relays (NTP) is the fallback.
 
 Live playback in groups is best effort.
 
+- The group screen controls its members; their own screen configs are
+  inactive while the group screen is in scene mode. A display in several
+  such groups belongs to the first group by ID.
+- Mirror: every member renders the scene for its own size and rotation.
+- Tiled: the scene is rendered once on the canvas that covers all members
+  (`x`, `y` are the member's top left pixel), each member gets its part.
+  Leaving gaps between members on the canvas (e.g. `x: 35` next to a 32
+  pixel display at `x: 0`) drops those pixels, which compensates for the
+  frames of the displays.
+- The members are restarted together after every change and whenever a
+  member (re)connects. Implemented and verified on hardware 2026-12-01:
+  trigger sent 0.5 ms apart, the displays switch visibly together.
+
 ## Interactive mode
 
 Draw operations target named **layers**. The Juggler keeps a layer stack per

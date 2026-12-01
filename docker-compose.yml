@@ -5,13 +5,16 @@
 #   docker compose up -d                      # with your MQTT broker
 #   docker compose --profile broker up -d     # with the bundled Mosquitto
 #
+# The images are built and published by GitHub Actions
+# (.github/workflows/docker.yml); update with "docker compose pull".
+# To build them yourself: docker build --target relay -t ghcr.io/schorsch3000/pixmq-relay .
+#
 # Several relays (one per room): run only the relay service on the other
 # machines, each with its own PIXMQ_RELAY_ID.
 
 services:
   relay:
     image: ghcr.io/schorsch3000/pixmq-relay:latest
-    build: { context: ., target: relay }
     restart: unless-stopped
     env_file:
       - path: .env
@@ -26,7 +29,6 @@ services:
 
   juggler:
     image: ghcr.io/schorsch3000/pixmq-juggler:latest
-    build: { context: ., target: juggler }
     restart: unless-stopped
     env_file:
       - path: .env

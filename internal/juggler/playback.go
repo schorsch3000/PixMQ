@@ -119,6 +119,9 @@ func (j *Juggler) onScreenConfig(_ mqtt.Client, msg mqtt.Message) {
 	}
 	j.mu.Lock()
 	if len(msg.Payload()) == 0 {
+		if _, known := j.screens[id]; known {
+			j.client.Publish(j.topic("screen", id, "state"), qos, true, []byte{}) // no state without config
+		}
 		delete(j.screens, id)
 		delete(j.screenDocs, id)
 	} else {
@@ -271,6 +274,7 @@ func (j *Juggler) apply(p *player) error {
 	j.mu.Unlock()
 
 	if !configured {
+		p.state = screenState{} // the next config publishes its state again
 		return nil
 	}
 	var ready []*member

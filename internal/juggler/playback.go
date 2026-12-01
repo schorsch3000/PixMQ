@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"image"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -69,6 +70,7 @@ type screenState struct {
 	Playback string    `json:"playback,omitempty"` // stored
 	Items    int       `json:"items,omitempty"`
 	Members  string    `json:"members,omitempty"` // connected displays of a group
+	Layers   []string  `json:"layers,omitempty"`  // interactive mode, bottom first
 	Error    string    `json:"error,omitempty"`
 	Since    time.Time `json:"since"`
 }
@@ -141,13 +143,13 @@ func (j *Juggler) onGroupConfig(_ mqtt.Client, msg mqtt.Message) {
 	j.kickAll()
 }
 
-// ownerLocked returns the screen that controls a display: a group screen in
-// scene mode that has it as a member (the first by ID), else the display's
-// own screen.
+// ownerLocked returns the screen that controls a display: a configured
+// group screen that has it as a member (the first by ID), else the
+// display's own screen.
 func (j *Juggler) ownerLocked(deviceID string) string {
 	var owners []string
 	for id, g := range j.groups {
-		if s, ok := j.screens[id]; !ok || s.Mode != "scene" {
+		if _, ok := j.screens[id]; !ok {
 			continue
 		}
 		for _, m := range g.Members {
@@ -215,7 +217,11 @@ func (j *Juggler) kickAll() {
 
 func (j *Juggler) play(p *player) {
 	for range p.wake {
-		time.Sleep(settle)
+		if j.mode(p.screen) == "interactive" {
+			time.Sleep(drawSettle)
+		} else {
+			time.Sleep(settle)
+		}
 		select {
 		case <-p.wake: // kicked again meanwhile: covered by this run
 		default:
@@ -253,13 +259,7 @@ func (j *Juggler) apply(p *player) error {
 	}
 	j.mu.Unlock()
 
-	if !configured || cfg.Mode != "scene" {
-		return nil // interactive mode is not implemented yet
-	}
-	state := screenState{V: 1, Mode: cfg.Mode, Scene: cfg.Scene, Playback: "stored"}
-	if sc == nil {
-		state.Error = "unknown scene"
-		j.publishState(p, state)
+	if !configured {
 		return nil
 	}
 	var ready []*member
@@ -271,11 +271,28 @@ func (j *Juggler) apply(p *player) error {
 			names = append(names, m.d.ID)
 		}
 	}
-	if len(ready) == 0 {
-		return nil
-	}
+	state := screenState{V: 1, Mode: cfg.Mode}
 	if isGroup {
 		state.Members = strings.Join(names, ",")
+	}
+	switch cfg.Mode {
+	case "interactive":
+		return j.applyInteractive(p, group.Type, ready, state)
+	case "scene":
+	default:
+		state.Error = fmt.Sprintf("unknown mode %q", cfg.Mode)
+		j.publishState(p, state)
+		return nil
+	}
+
+	state.Scene, state.Playback = cfg.Scene, "stored"
+	if sc == nil {
+		state.Error = "unknown scene"
+		j.publishState(p, state)
+		return nil
+	}
+	if len(ready) == 0 {
+		return nil
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), applyTimeout)
@@ -421,10 +438,9 @@ func (j *Juggler) store(ctx context.Context, m *member) error {
 	return nil
 }
 
-// restart starts the slot cycles of the displays at the same moment by
-// storing their first item again. The displays already hold it, so this is
-// a single short chunk; measured: within ~2 ms on one relay.
-func (j *Juggler) restart(ctx context.Context, members []*member) error {
+// uploadTogether runs one upload per member, all started at the same
+// moment.
+func uploadTogether(members []*member, upload func(*member) error) error {
 	gate := make(chan struct{})
 	var wg sync.WaitGroup
 	errs := make([]error, len(members))
@@ -432,14 +448,23 @@ func (j *Juggler) restart(ctx context.Context, members []*member) error {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			item := m.items[0]
 			<-gate
-			errs[i] = m.d.Upload(ctx, item.Type, item.Data, 0, item.Seconds)
+			errs[i] = upload(m)
 		}()
 	}
 	close(gate)
 	wg.Wait()
 	return errors.Join(errs...)
+}
+
+// restart starts the slot cycles of the displays at the same moment by
+// storing their first item again. The displays already hold it, so this is
+// a single short chunk; measured: within ~2 ms on one relay.
+func (j *Juggler) restart(ctx context.Context, members []*member) error {
+	return uploadTogether(members, func(m *member) error {
+		item := m.items[0]
+		return m.d.Upload(ctx, item.Type, item.Data, 0, item.Seconds)
+	})
 }
 
 // forEach runs f for all members in parallel and returns the errors.
@@ -460,7 +485,7 @@ func forEach(members []*member, f func(*member) error) error {
 // publishState publishes the screen state when it changed.
 func (j *Juggler) publishState(p *player, s screenState) {
 	s.Since = p.state.Since
-	if s != p.state || s.Since.IsZero() {
+	if !reflect.DeepEqual(s, p.state) || s.Since.IsZero() {
 		s.Since = time.Now().UTC()
 		p.state = s
 		j.publish(j.topic("screen", p.screen, "state"), true, s)

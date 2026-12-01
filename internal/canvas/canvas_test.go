@@ -1,0 +1,136 @@
+package canvas
+
+import (
+	"context"
+	"fmt"
+	"image/color"
+	"testing"
+	"time"
+
+	"pixmq/internal/testpattern"
+)
+
+func fetch(_ context.Context, url string) ([]byte, error) {
+	switch url {
+	case "red.png":
+		return testpattern.Solid(4, testpattern.Red), nil
+	case "blink.gif": // green 500 ms, black 500 ms
+		return testpattern.BlinkGIF(4, testpattern.Green, testpattern.Black), nil
+	}
+	return nil, fmt.Errorf("not found: %s", url)
+}
+
+func apply(t *testing.T, c *Canvas, doc string) {
+	t.Helper()
+	ops, err := ParseOps([]byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range ops {
+		if err := c.Apply(context.Background(), op, fetch); err != nil {
+			t.Fatalf("%s: %v", op.Op, err)
+		}
+	}
+}
+
+func at(c *Canvas, frame, x, y int) color.RGBA {
+	return c.Compose().Frames[frame].Image.RGBAAt(x, y)
+}
+
+func TestLayers(t *testing.T) {
+	c := New(8, 8)
+	apply(t, c, `[
+		{"layer":"bg","op":"fill","color":"#00f"},
+		{"layer":"fg","op":"rect","rect":[2,2,4,4],"fill":true,"color":"red"},
+		{"layer":"fg","op":"pixel","x":0,"y":0,"color":"#ffffff","alpha":0.5}]`)
+	if got := at(c, 0, 3, 3); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("rect: %v", got)
+	}
+	if got := at(c, 0, 7, 7); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("background: %v", got)
+	}
+	if got := at(c, 0, 0, 0); got.R < 120 || got.R > 135 || got.B < 250 {
+		t.Errorf("half transparent white over blue: %v", got)
+	}
+
+	// updating the background keeps the foreground on top
+	apply(t, c, `{"layer":"bg","op":"fill","color":"green"}`)
+	if got := at(c, 0, 3, 3); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("rect after background update: %v", got)
+	}
+	apply(t, c, `{"layer":"fg","op":"remove"}`)
+	if got := at(c, 0, 3, 3); got != (color.RGBA{0, 255, 0, 255}) {
+		t.Errorf("after remove: %v", got)
+	}
+	if names := c.Layers(); len(names) != 1 || names[0] != "bg" {
+		t.Errorf("layers %v", names)
+	}
+}
+
+func TestShapesAndText(t *testing.T) {
+	c := New(32, 32)
+	apply(t, c, `[
+		{"op":"line","x":0,"y":31,"x2":31,"y2":0},
+		{"op":"circle","x":16,"y":16,"r":5,"color":"yellow"},
+		{"layer":"t","op":"text","text":"12:45","rect":[0,0,32,7],"align":"center","color":"cyan"}]`)
+	if got := at(c, 0, 31, 0); got != (color.RGBA{255, 255, 255, 255}) {
+		t.Errorf("line end: %v", got)
+	}
+	if got := at(c, 0, 21, 16); got != (color.RGBA{255, 255, 0, 255}) {
+		t.Errorf("circle edge: %v", got)
+	}
+	if got := at(c, 0, 14, 14); got != (color.RGBA{0, 0, 0, 255}) {
+		t.Errorf("circle inside: %v", got)
+	}
+	// "12:45" is 3+1+3+1+1+1+3+1+3 = 17 pixels wide, centred: starts at 7,
+	// the top row of "1" is ".#."
+	if got := at(c, 0, 8, 1); got != (color.RGBA{0, 255, 255, 255}) {
+		t.Errorf("text: %v", got)
+	}
+	if w := fonts["small"].Width("12:45"); w != 17 {
+		t.Errorf("text width %d", w)
+	}
+}
+
+func TestAnimatedLayer(t *testing.T) {
+	c := New(4, 4)
+	apply(t, c, `[
+		{"layer":"anim","op":"image","url":"blink.gif"},
+		{"layer":"top","op":"pixel","x":0,"y":0,"color":"red"}]`)
+	m := c.Compose()
+	if len(m.Frames) != 2 || m.Duration() != time.Second {
+		t.Fatalf("%d frames, %v", len(m.Frames), m.Duration())
+	}
+	if got := m.Frames[0].Image.RGBAAt(2, 2); got != (color.RGBA{0, 255, 0, 255}) {
+		t.Errorf("frame 1: %v", got)
+	}
+	if got := m.Frames[1].Image.RGBAAt(2, 2); got != (color.RGBA{0, 0, 0, 255}) {
+		t.Errorf("frame 2: %v", got)
+	}
+	for i, f := range m.Frames {
+		if got := f.Image.RGBAAt(0, 0); got != (color.RGBA{255, 0, 0, 255}) {
+			t.Errorf("frame %d: static layer missing: %v", i+1, got)
+		}
+	}
+
+	apply(t, c, `{"layer":"anim","op":"clear"}`)
+	if n := len(c.Compose().Frames); n != 1 {
+		t.Errorf("after clear: %d frames", n)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	c := New(8, 8)
+	for _, doc := range []string{
+		`{"op":"wobble"}`,
+		`{"op":"fill","color":"#12"}`,
+		`{"op":"rect","rect":[1,2]}`,
+		`{"op":"text","text":"x","font":"huge"}`,
+		`{"op":"image","url":"missing.png"}`,
+	} {
+		ops, _ := ParseOps([]byte(doc))
+		if err := c.Apply(context.Background(), ops[0], fetch); err == nil {
+			t.Errorf("%s: no error", doc)
+		}
+	}
+}

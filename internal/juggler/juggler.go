@@ -18,6 +18,7 @@ import (
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
 	"pixmq/internal/asset"
+	"pixmq/internal/canvas"
 	"pixmq/internal/device"
 	"pixmq/internal/scene"
 )
@@ -60,6 +61,8 @@ type Juggler struct {
 	groups        map[string]groupConfig
 	players       map[string]*player    // by screen ID
 	slots         map[string]*slotState // by device ID
+	canvases      map[string]*canvas.Canvas
+	drawQueue     map[string][]canvas.Op // by screen ID, not applied yet
 }
 
 // New creates the Juggler. Call Run to start it.
@@ -77,6 +80,8 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 		groups:        map[string]groupConfig{},
 		players:       map[string]*player{},
 		slots:         map[string]*slotState{},
+		canvases:      map[string]*canvas.Canvas{},
+		drawQueue:     map[string][]canvas.Op{},
 	}
 }
 
@@ -124,6 +129,7 @@ func (j *Juggler) mqttOptions() *mqtt.ClientOptions {
 			j.topic("config", "scene", "+"):  j.onSceneConfig,
 			j.topic("config", "screen", "+"): j.onScreenConfig,
 			j.topic("config", "group", "+"):  j.onGroupConfig,
+			j.topic("screen", "+", "draw"):   j.onDraw,
 		} {
 			if t := c.Subscribe(filter, qos, handler); t.Wait() && t.Error() != nil {
 				j.log.Error("subscribe", "topic", filter, "err", t.Error())

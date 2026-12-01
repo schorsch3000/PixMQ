@@ -122,6 +122,15 @@ const (
 // Scale renders every frame onto a black canvas of width x height pixels.
 // Upscaling keeps hard pixel edges (pixel art), downscaling smooths.
 func Scale(m *Media, width, height int, fit string) (*Media, error) {
+	return scale(m, width, height, fit, image.Black)
+}
+
+// ScaleTransparent is Scale onto a transparent canvas.
+func ScaleTransparent(m *Media, width, height int, fit string) (*Media, error) {
+	return scale(m, width, height, fit, image.Transparent)
+}
+
+func scale(m *Media, width, height int, fit string, background image.Image) (*Media, error) {
 	if len(m.Frames) == 0 {
 		return nil, errors.New("no frames")
 	}
@@ -167,7 +176,7 @@ func Scale(m *Media, width, height int, fit string) (*Media, error) {
 	out := &Media{}
 	for _, f := range m.Frames {
 		img := image.NewRGBA(target)
-		draw.Draw(img, target, image.Black, image.Point{}, draw.Src)
+		draw.Draw(img, target, background, image.Point{}, draw.Src)
 		scaler.Scale(img, dst, f.Image, crop, draw.Over, nil)
 		out.Frames = append(out.Frames, Frame{Image: img, Delay: f.Delay})
 	}

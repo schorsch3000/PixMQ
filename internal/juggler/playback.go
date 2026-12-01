@@ -187,6 +187,7 @@ type player struct {
 
 	members string // connected members at the last synchronised start
 	state   screenState
+	live    *liveRun // running live playback, nil if none
 }
 
 // kick makes the player of a screen check its state. It never blocks.
@@ -273,6 +274,12 @@ func (j *Juggler) apply(p *player) error {
 	}
 	j.mu.Unlock()
 
+	keepLive := false
+	defer func() {
+		if !keepLive {
+			j.stopLive(p)
+		}
+	}()
 	if !configured {
 		p.state = screenState{} // the next config publishes its state again
 		return nil
@@ -318,16 +325,27 @@ func (j *Juggler) apply(p *player) error {
 		return nil
 	}
 
+	items, err := scene.Resolve(sc, j.scene)
+	if err != nil {
+		state.Error = err.Error()
+		j.publishState(p, state)
+		return nil
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), applyTimeout)
 	defer cancel()
 	for _, m := range ready {
-		stored, err := scene.CompileStored(ctx, sc, m.target, j.assets.Get)
+		stored, err := scene.CompileStored(ctx, items, m.target, j.assets.Get)
+		if errors.Is(err, scene.ErrNotStorable) {
+			keepLive = true
+			state.Playback, state.Items = "live", len(items)
+			j.startLive(p, items, ready)
+			j.publishState(p, state)
+			return nil
+		}
 		if err != nil {
 			state.Error = err.Error()
 			j.publishState(p, state)
-			if errors.Is(err, scene.ErrNotStorable) {
-				return nil // retrying does not help
-			}
 			return err
 		}
 		m.items = stored.Items

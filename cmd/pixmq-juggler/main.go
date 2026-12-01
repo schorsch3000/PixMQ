@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	_ "time/tzdata" // time zones for clocks on systems without zoneinfo (TZ variable)
 
 	"pixmq/internal/juggler"
 )

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
+	"pixmq/internal/canvas"
 	"pixmq/internal/idm"
 	"pixmq/internal/testpattern"
 )
@@ -29,7 +31,7 @@ func TestCompileStored(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stored, err := CompileStored(context.Background(), s, Target{Width: 32, Height: 32, Rotation: 90}, fetch)
+	stored, err := CompileStored(context.Background(), s.Items, Target{Width: 32, Height: 32, Rotation: 90}, fetch)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,14 +51,14 @@ func TestNotStorable(t *testing.T) {
 	for name, doc := range map[string]string{
 		"not a multiple": `{"v":1,"items":[{"type":"image","url":"still.png","duration":"7s"}]}`,
 		"short":          `{"v":1,"items":[{"type":"image","url":"still.png","duration":"3s"}]}`,
-		"type":           `{"v":1,"items":[{"type":"canvas"}]}`,
+		"clock":          `{"v":1,"items":[{"type":"canvas","duration":"5s","layers":[{"op":"text","text":"{{time:15:04}}"}]}]}`,
 		"too many":       `{"v":1,"items":[` + repeat(`{"type":"image","url":"still.png"}`, 13) + `]}`,
 	} {
 		s, err := Parse([]byte(doc))
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if _, err := CompileStored(context.Background(), s, Target{Width: 32, Height: 32}, fetch); !errors.Is(err, ErrNotStorable) {
+		if _, err := CompileStored(context.Background(), s.Items, Target{Width: 32, Height: 32}, fetch); !errors.Is(err, ErrNotStorable) {
 			t.Errorf("%s: got %v, want ErrNotStorable", name, err)
 		}
 	}
@@ -68,4 +70,49 @@ func repeat(item string, n int) string {
 		out += "," + item
 	}
 	return out
+}
+
+func TestPlaceholders(t *testing.T) {
+	now := time.Date(2026, 12, 1, 9, 5, 7, 0, time.UTC)
+	for text, want := range map[string]string{
+		"{{time:15:04}}":                     "09:05",
+		"it is {{time:15:04:05}}!":           "it is 09:05:07!",
+		"{{countdown:2026-12-01T10:06:08Z}}": "01:01:01",
+		"{{countdown:2026-12-24T18:00:00Z}}": "23d 08:54",
+		"{{countdown:2026-11-01T00:00:00Z}}": "00:00:00",
+		"{{countdown:tomorrow}}":             "?",
+		"plain":                              "plain",
+	} {
+		if got := Expand(text, now); got != want {
+			t.Errorf("%q: got %q, want %q", text, got, want)
+		}
+	}
+}
+
+func TestResolveAndCanvas(t *testing.T) {
+	scenes := map[string]*Scene{
+		"inner": {V: 1, Items: []Item{{Type: "image", URL: "still.png", Duration: "5s"}}},
+		"loop":  {V: 1, Items: []Item{{Type: "scene", Ref: "loop"}}},
+	}
+	lookup := func(id string) *Scene { return scenes[id] }
+	outer := &Scene{V: 1, Items: []Item{
+		{Type: "canvas", Duration: "5s", Layers: []canvas.Op{{Op: "text", Text: "HI"}}},
+		{Type: "scene", Ref: "inner"},
+	}}
+	items, err := Resolve(outer, lookup)
+	if err != nil || len(items) != 2 || items[1].URL != "still.png" {
+		t.Fatalf("resolve: %+v %v", items, err)
+	}
+	if _, err := Resolve(scenes["loop"], lookup); err == nil {
+		t.Error("a scene including itself was accepted")
+	}
+
+	// a static canvas is stored, a clock is live
+	if _, err := CompileStored(context.Background(), items, Target{Width: 32, Height: 32}, fetch); err != nil {
+		t.Errorf("static canvas: %v", err)
+	}
+	clock := []Item{{Type: "canvas", Duration: "5s", Layers: []canvas.Op{{Op: "text", Text: "{{time:15:04}}"}}}}
+	if _, err := CompileStored(context.Background(), clock, Target{Width: 32, Height: 32}, fetch); !errors.Is(err, ErrNotStorable) {
+		t.Errorf("clock: got %v, want ErrNotStorable", err)
+	}
 }

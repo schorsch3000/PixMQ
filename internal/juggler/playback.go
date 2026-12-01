@@ -12,6 +12,7 @@ import (
 
 	"pixmq/internal/device"
 	"pixmq/internal/idm"
+	"pixmq/internal/render"
 	"pixmq/internal/scene"
 )
 
@@ -128,7 +129,7 @@ func (j *Juggler) apply(p *player) error {
 	j.mu.Lock()
 	cfg, configured := j.screens[d.ID]
 	sc := j.scenes[cfg.Scene]
-	target := scene.Target{Size: j.panelSizes[d.ID]}
+	target := scene.Target{Size: j.panelSizes[d.ID], Gamma: render.DefaultGamma}
 	if dc := j.deviceConfigs[d.ID]; dc != nil {
 		if size, ok := dc["size"].(float64); ok && size > 0 {
 			target.Size = int(size)

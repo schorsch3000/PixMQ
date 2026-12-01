@@ -256,6 +256,10 @@ func opaque(img *image.RGBA) *image.RGBA {
 	return out
 }
 
+// DefaultGamma is the colour correction used unless a display's config says
+// otherwise: clearly better than none by eye on 32x32 displays.
+const DefaultGamma = 2.2
+
 // Gamma corrects colours for the LEDs: LED brightness is linear in the
 // value, while images are made for screens with a gamma of about 2.2.
 // Without correction mid tones look washed out. gamma 1 leaves the media

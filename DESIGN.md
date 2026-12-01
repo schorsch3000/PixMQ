@@ -222,7 +222,7 @@ pixmq/config/screen/<screen_id>   {"v":1,"mode":"scene","scene":"<scene_id>"}
   rotates every frame before upload. In a tiled group each member has its
   own rotation.
 - `size`: filled in by the Juggler from the device info; can be overridden.
-- `gamma`: colour correction for the LEDs, e.g. `2.2`; none if missing.
+- `gamma`: colour correction for the LEDs, default `2.2`; `1` turns it off.
 - A screen ID is a device ID or a group ID.
 - On startup the Juggler subscribes to `pixmq/config/#` and builds its state
   from it.

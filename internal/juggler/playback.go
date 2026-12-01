@@ -19,6 +19,10 @@ import (
 const (
 	applyTimeout = 10 * time.Minute
 	retryAfter   = 30 * time.Second
+
+	// settle collects config changes published right after each other
+	// (device, scene, screen) into one upload.
+	settle = 500 * time.Millisecond
 )
 
 // screenConfig is pixmq/config/screen/<id>. So far a screen is a single
@@ -113,6 +117,11 @@ func (j *Juggler) kickAll() {
 
 func (j *Juggler) play(p *player) {
 	for range p.wake {
+		time.Sleep(settle)
+		select {
+		case <-p.wake: // kicked again meanwhile: covered by this run
+		default:
+		}
 		if err := j.apply(p); err != nil {
 			j.log.Warn("playback failed", "device", p.d.ID, "err", err, "retry_in", retryAfter)
 			time.AfterFunc(retryAfter, func() { j.kick(p.d.ID) })

@@ -22,15 +22,18 @@ Requirements: an MQTT broker with persistence enabled (Mosquitto:
 `persistence true`, otherwise the configuration is lost when the broker
 restarts), Go 1.27 to build, BlueZ on the relay machine.
 
-```sh
-make arm64        # Raspberry Pi 3/4/5, 64 bit OS (armv6 for a Pi Zero, amd64 for PCs)
-```
+Download the archive for your machine from the GitHub releases:
+`linux-arm64` (Raspberry Pi 3/4/5 with a 64 bit OS), `linux-armv7` (32 bit
+OS), `linux-armv6` (Pi Zero, Pi 1), `linux-amd64` (PCs). Or build them:
+`make dist VERSION=v0.1.0` (all archives in `dist/`), `make arm64` (only
+the programs, in `build/`). A release is built by GitHub Actions when a tag
+`v*` is pushed.
 
-On the relay machine (and the same for `pixmq-juggler` wherever it runs;
-both can run on the same Pi):
+On the relay machine, in the unpacked archive (the same for
+`pixmq-juggler` wherever it runs; both can run on the same Pi):
 
 ```sh
-sudo install build/linux-arm64/pixmq-relay /usr/local/bin/
+sudo install pixmq-relay /usr/local/bin/
 sudo install -D -m 600 deploy/pixmq.env /etc/pixmq/pixmq.env   # set PIXMQ_BROKER
 sudo install -m 644 deploy/pixmq-relay.service /etc/systemd/system/
 sudo systemctl enable --now pixmq-relay

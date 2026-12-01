@@ -33,9 +33,11 @@ const (
 // screenConfig is pixmq/config/screen/<id>. A screen is a single display
 // (the screen ID is the device ID) or a group (the group ID).
 type screenConfig struct {
-	V     int    `json:"v"`
-	Mode  string `json:"mode"` // scene, interactive
-	Scene string `json:"scene"`
+	V          int    `json:"v"`
+	Mode       string `json:"mode"` // scene, interactive
+	Scene      string `json:"scene"`
+	Power      *bool  `json:"power,omitempty"`      // screen on or off, unchanged if missing
+	Brightness int    `json:"brightness,omitempty"` // percent, 5 to 100, unchanged if 0
 }
 
 // groupConfig is pixmq/config/group/<id>.
@@ -64,15 +66,17 @@ func (m *groupMember) UnmarshalJSON(data []byte) error {
 
 // screenState is pixmq/screen/<id>/state.
 type screenState struct {
-	V        int       `json:"v"`
-	Mode     string    `json:"mode"`
-	Scene    string    `json:"scene,omitempty"`
-	Playback string    `json:"playback,omitempty"` // stored
-	Items    int       `json:"items,omitempty"`
-	Members  string    `json:"members,omitempty"` // connected displays of a group
-	Layers   []string  `json:"layers,omitempty"`  // interactive mode, bottom first
-	Error    string    `json:"error,omitempty"`
-	Since    time.Time `json:"since"`
+	V          int       `json:"v"`
+	Mode       string    `json:"mode"`
+	Scene      string    `json:"scene,omitempty"`
+	Playback   string    `json:"playback,omitempty"` // stored
+	Items      int       `json:"items,omitempty"`
+	Members    string    `json:"members,omitempty"` // connected displays of a group
+	Layers     []string  `json:"layers,omitempty"`  // interactive mode, bottom first
+	Power      bool      `json:"power"`
+	Brightness int       `json:"brightness,omitempty"`
+	Error      string    `json:"error,omitempty"`
+	Since      time.Time `json:"since"`
 }
 
 // slotState is what the Juggler knows about a display's slots beyond the
@@ -99,25 +103,31 @@ func (j *Juggler) onSceneConfig(_ mqtt.Client, msg mqtt.Message) {
 	}
 	j.mu.Unlock()
 	j.kickAll()
+	j.kickDiscovery()
 }
 
 func (j *Juggler) onScreenConfig(_ mqtt.Client, msg mqtt.Message) {
 	id := strings.TrimPrefix(msg.Topic(), j.topic("config", "screen")+"/")
 	var cfg screenConfig
+	var doc map[string]any
 	if len(msg.Payload()) > 0 {
 		if err := json.Unmarshal(msg.Payload(), &cfg); err != nil {
 			j.log.Warn("invalid screen config", "screen", id, "err", err)
 			return
 		}
+		json.Unmarshal(msg.Payload(), &doc)
 	}
 	j.mu.Lock()
 	if len(msg.Payload()) == 0 {
 		delete(j.screens, id)
+		delete(j.screenDocs, id)
 	} else {
 		j.screens[id] = cfg
+		j.screenDocs[id] = doc
 	}
 	j.mu.Unlock()
 	j.kickAll() // a group screen takes its members from other screens
+	j.kickDiscovery()
 }
 
 func (j *Juggler) onGroupConfig(_ mqtt.Client, msg mqtt.Message) {
@@ -141,6 +151,7 @@ func (j *Juggler) onGroupConfig(_ mqtt.Client, msg mqtt.Message) {
 	}
 	j.mu.Unlock()
 	j.kickAll()
+	j.kickDiscovery()
 }
 
 // ownerLocked returns the screen that controls a display: a configured
@@ -271,13 +282,21 @@ func (j *Juggler) apply(p *player) error {
 			names = append(names, m.d.ID)
 		}
 	}
-	state := screenState{V: 1, Mode: cfg.Mode}
+	state := screenState{V: 1, Mode: cfg.Mode, Power: cfg.Power == nil || *cfg.Power, Brightness: cfg.Brightness}
 	if isGroup {
 		state.Members = strings.Join(names, ",")
+	}
+	if err := j.applyControls(ready, cfg); err != nil {
+		state.Error = err.Error()
+		j.publishState(p, state)
+		return err
 	}
 	switch cfg.Mode {
 	case "interactive":
 		return j.applyInteractive(p, group.Type, ready, state)
+	case "":
+		j.publishState(p, state) // power and brightness only
+		return nil
 	case "scene":
 	default:
 		state.Error = fmt.Sprintf("unknown mode %q", cfg.Mode)

@@ -21,6 +21,7 @@ func main() {
 	flag.StringVar(&cfg.Password, "password", env("PIXMQ_PASSWORD", ""), "MQTT password")
 	flag.StringVar(&cfg.Prefix, "prefix", env("PIXMQ_PREFIX", "pixmq"), "topic prefix")
 	flag.BoolVar(&cfg.AllowFileURLs, "allow-file-urls", false, "allow file:// URLs for assets")
+	flag.StringVar(&cfg.HAPrefix, "ha-prefix", env("PIXMQ_HA_PREFIX", "homeassistant"), "Home Assistant discovery prefix, empty to disable discovery")
 	debug := flag.Bool("debug", false, "debug logging")
 	flag.Parse()
 

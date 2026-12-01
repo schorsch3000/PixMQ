@@ -42,7 +42,8 @@ type Config struct {
 	Prefix   string
 	Version  string
 
-	AllowFileURLs bool // assets may be file:// URLs
+	AllowFileURLs bool   // assets may be file:// URLs
+	HAPrefix      string // Home Assistant discovery prefix, empty: no discovery
 }
 
 // Juggler is the running Juggler.
@@ -58,11 +59,16 @@ type Juggler struct {
 	panelSizes    map[string]int            // by device ID, from the device info
 	scenes        map[string]*scene.Scene
 	screens       map[string]screenConfig
+	screenDocs    map[string]map[string]any // the screen configs as received
+	controls      map[string]*controlState  // by device ID
 	groups        map[string]groupConfig
 	players       map[string]*player    // by screen ID
 	slots         map[string]*slotState // by device ID
 	canvases      map[string]*canvas.Canvas
 	drawQueue     map[string][]canvas.Op // by screen ID, not applied yet
+
+	discoveryWake chan struct{}
+	discovery     map[string]bool // published discovery topics
 }
 
 // New creates the Juggler. Call Run to start it.
@@ -77,11 +83,14 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 		panelSizes:    map[string]int{},
 		scenes:        map[string]*scene.Scene{},
 		screens:       map[string]screenConfig{},
+		screenDocs:    map[string]map[string]any{},
+		controls:      map[string]*controlState{},
 		groups:        map[string]groupConfig{},
 		players:       map[string]*player{},
 		slots:         map[string]*slotState{},
 		canvases:      map[string]*canvas.Canvas{},
 		drawQueue:     map[string][]canvas.Op{},
+		discoveryWake: make(chan struct{}, 1),
 	}
 }
 
@@ -92,11 +101,13 @@ func (j *Juggler) Run(stop <-chan struct{}) error {
 	j.bus.OnConnection(func(d *device.Device, connected bool) {
 		if connected {
 			go j.bootstrap(d)
+			j.kickDiscovery()
 		} else {
 			j.log.Info("display disconnected", "device", d.ID)
 		}
 	})
 
+	go j.discoveryLoop()
 	if t := j.client.Connect(); t.Wait() && t.Error() != nil {
 		return fmt.Errorf("connect to broker: %w", t.Error())
 	}
@@ -125,11 +136,12 @@ func (j *Juggler) mqttOptions() *mqtt.ClientOptions {
 	opts.SetOnConnectHandler(func(c mqtt.Client) {
 		j.log.Info("connected to broker", "broker", j.cfg.Broker)
 		for filter, handler := range map[string]mqtt.MessageHandler{
-			j.topic("config", "device", "+"): j.onDeviceConfig,
-			j.topic("config", "scene", "+"):  j.onSceneConfig,
-			j.topic("config", "screen", "+"): j.onScreenConfig,
-			j.topic("config", "group", "+"):  j.onGroupConfig,
-			j.topic("screen", "+", "draw"):   j.onDraw,
+			j.topic("config", "device", "+"):   j.onDeviceConfig,
+			j.topic("config", "scene", "+"):    j.onSceneConfig,
+			j.topic("config", "screen", "+"):   j.onScreenConfig,
+			j.topic("config", "group", "+"):    j.onGroupConfig,
+			j.topic("screen", "+", "draw"):     j.onDraw,
+			j.topic("screen", "+", "cmd", "+"): j.onCommand,
 		} {
 			if t := c.Subscribe(filter, qos, handler); t.Wait() && t.Error() != nil {
 				j.log.Error("subscribe", "topic", filter, "err", t.Error())
@@ -140,6 +152,7 @@ func (j *Juggler) mqttOptions() *mqtt.ClientOptions {
 			j.log.Error("start device layer", "err", err)
 		}
 		j.publish(j.topic("juggler", "status"), true, status{V: 1, Online: true, Version: j.cfg.Version})
+		j.kickDiscovery()
 	})
 	opts.SetConnectionLostHandler(func(_ mqtt.Client, err error) {
 		j.log.Warn("lost broker connection", "err", err)
@@ -190,6 +203,7 @@ func (j *Juggler) onDeviceConfig(_ mqtt.Client, msg mqtt.Message) {
 	}
 	j.mu.Unlock()
 	j.kickDevice(id)
+	j.kickDiscovery()
 }
 
 // bootstrap prepares a display that just connected.

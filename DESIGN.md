@@ -239,6 +239,18 @@ pixmq/screen/<screen_id>/result     {"v":1,"id":"<correlation>","ok":false,"erro
 
 Commands and draw operations may carry an `"id"`; the result echoes it.
 
+Commands (implemented): `power` (`on`/`off`), `brightness` (5-100, 0 is
+off), `scene` (scene ID, switches to scene mode), `mode` (`scene`,
+`interactive`). A command does not act on the displays directly: it
+updates `pixmq/config/screen/<id>` (fields `power`, `brightness`, `mode`,
+`scene`), so the desired state stays in MQTT and is restored after a
+display reboot or a Juggler restart.
+
+Home Assistant discovery (implemented, prefix `homeassistant`, flag
+`-ha-prefix`, empty disables it): every display and every group becomes a
+device with a `light` (power, brightness), a `select` for the mode and a
+`select` for the scene, available while `pixmq/juggler/status` is online.
+
 ## Assets
 
 Referenced by URL, never stored as bytes in MQTT. The Juggler fetches,

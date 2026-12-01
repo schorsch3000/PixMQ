@@ -1,0 +1,52 @@
+# PixMQ with Docker Compose. Run it on a machine with Bluetooth (BlueZ) near
+# the displays, e.g. a Raspberry Pi:
+#
+#   cp .env.example .env      # set PIXMQ_BROKER, TZ, ...
+#   docker compose up -d                      # with your MQTT broker
+#   docker compose --profile broker up -d     # with the bundled Mosquitto
+#
+# Several relays (one per room): run only the relay service on the other
+# machines, each with its own PIXMQ_RELAY_ID.
+
+services:
+  relay:
+    image: ghcr.io/schorsch3000/pixmq-relay:latest
+    build: { context: ., target: relay }
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PIXMQ_BROKER: ${PIXMQ_BROKER:-tcp://mosquitto:1883}
+      # the relay ID defaults to the host name, which is random in a container
+      PIXMQ_RELAY_ID: ${PIXMQ_RELAY_ID:-pixmq}
+    volumes:
+      # Bluetooth goes through the host's BlueZ over D-Bus
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+
+  juggler:
+    image: ghcr.io/schorsch3000/pixmq-juggler:latest
+    build: { context: ., target: juggler }
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PIXMQ_BROKER: ${PIXMQ_BROKER:-tcp://mosquitto:1883}
+    # local pictures for scenes: url "file:///assets/sun.png"
+    command: ["-allow-file-urls"]
+    volumes:
+      - ./assets:/assets:ro
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    profiles: [broker]
+    restart: unless-stopped
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./deploy/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+
+volumes:
+  mosquitto-data:

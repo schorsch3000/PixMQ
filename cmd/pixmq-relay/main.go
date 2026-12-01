@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"pixmq/internal/relay"
+	"github.com/schorsch3000/PixMQ/internal/relay"
 )
 
 var version = "0.1.0-dev"

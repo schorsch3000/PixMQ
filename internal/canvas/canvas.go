@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"pixmq/internal/render"
+	"github.com/schorsch3000/PixMQ/internal/render"
 )
 
 // Op is one draw operation. Coordinates are canvas pixels, rectangles are

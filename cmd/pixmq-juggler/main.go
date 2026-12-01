@@ -10,7 +10,7 @@ import (
 	"syscall"
 	_ "time/tzdata" // time zones for clocks on systems without zoneinfo (TZ variable)
 
-	"pixmq/internal/juggler"
+	"github.com/schorsch3000/PixMQ/internal/juggler"
 )
 
 var version = "0.1.0-dev"

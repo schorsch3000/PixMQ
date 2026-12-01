@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"pixmq/internal/idm"
+	"github.com/schorsch3000/PixMQ/internal/idm"
 )
 
 // broker is an in-memory MQTT broker. Messages are delivered one at a time

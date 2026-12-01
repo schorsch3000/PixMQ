@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"pixmq/internal/testpattern"
+	"github.com/schorsch3000/PixMQ/internal/testpattern"
 
 	"tinygo.org/x/bluetooth"
 )

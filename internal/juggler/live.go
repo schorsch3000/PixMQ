@@ -8,9 +8,9 @@ import (
 	"hash/crc32"
 	"time"
 
-	"pixmq/internal/device"
-	"pixmq/internal/idm"
-	"pixmq/internal/scene"
+	"github.com/schorsch3000/PixMQ/internal/device"
+	"github.com/schorsch3000/PixMQ/internal/idm"
+	"github.com/schorsch3000/PixMQ/internal/scene"
 )
 
 // liveErrorPause is the wait after an item failed, before the next one.

@@ -13,9 +13,9 @@ import (
 	"math"
 	"time"
 
-	"pixmq/internal/canvas"
-	"pixmq/internal/idm"
-	"pixmq/internal/render"
+	"github.com/schorsch3000/PixMQ/internal/canvas"
+	"github.com/schorsch3000/PixMQ/internal/idm"
+	"github.com/schorsch3000/PixMQ/internal/render"
 )
 
 // Scene is a playlist, played in a loop.

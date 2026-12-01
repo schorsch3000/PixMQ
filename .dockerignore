@@ -1,0 +1,6 @@
+.az
+.idea
+.git
+build
+dist
+*.log

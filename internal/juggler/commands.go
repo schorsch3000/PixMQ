@@ -11,7 +11,7 @@ import (
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
-	"pixmq/internal/idm"
+	"github.com/schorsch3000/PixMQ/internal/idm"
 )
 
 const controlTimeout = 30 * time.Second

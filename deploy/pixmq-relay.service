@@ -1,6 +1,6 @@
 [Unit]
 Description=PixMQ Relay (iDotMatrix Bluetooth LE <-> MQTT)
-Documentation=https://github.com/IOKernel/idotmatrix-api-client
+Documentation=https://github.com/schorsch3000/PixMQ
 After=bluetooth.service network-online.target
 Wants=bluetooth.service network-online.target
 

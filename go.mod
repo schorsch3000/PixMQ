@@ -1,4 +1,4 @@
-module pixmq
+module github.com/schorsch3000/PixMQ
 
 go 1.27.2
 

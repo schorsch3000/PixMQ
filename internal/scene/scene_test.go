@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"pixmq/internal/canvas"
-	"pixmq/internal/idm"
-	"pixmq/internal/testpattern"
+	"github.com/schorsch3000/PixMQ/internal/canvas"
+	"github.com/schorsch3000/PixMQ/internal/idm"
+	"github.com/schorsch3000/PixMQ/internal/testpattern"
 )
 
 func fetch(_ context.Context, url string) ([]byte, error) {

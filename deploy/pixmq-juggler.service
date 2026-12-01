@@ -1,5 +1,6 @@
 [Unit]
 Description=PixMQ Frame Juggler
+Documentation=https://github.com/schorsch3000/PixMQ
 After=network-online.target
 Wants=network-online.target
 

@@ -17,10 +17,10 @@ import (
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
-	"pixmq/internal/asset"
-	"pixmq/internal/canvas"
-	"pixmq/internal/device"
-	"pixmq/internal/scene"
+	"github.com/schorsch3000/PixMQ/internal/asset"
+	"github.com/schorsch3000/PixMQ/internal/canvas"
+	"github.com/schorsch3000/PixMQ/internal/device"
+	"github.com/schorsch3000/PixMQ/internal/scene"
 )
 
 const (

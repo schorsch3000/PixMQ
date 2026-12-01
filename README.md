@@ -41,6 +41,25 @@ sudo systemctl enable --now pixmq-relay
 
 If Bluetooth is blocked: `sudo rfkill unblock bluetooth`.
 
+### Docker
+
+Images (scratch, only the static binary): `ghcr.io/schorsch3000/pixmq-relay`
+and `ghcr.io/schorsch3000/pixmq-juggler`, for amd64, arm64, armv7 and armv6
+(`latest`, versions, `edge` for main). The relay uses the host's BlueZ
+through the D-Bus socket, so the host needs Bluetooth running; no
+privileges or host network needed.
+
+```sh
+cp .env.example .env                       # broker, relay ID, time zone
+docker compose up -d                       # relay + Juggler, your broker
+docker compose --profile broker up -d      # plus a bundled Mosquitto
+```
+
+Local pictures go into `./assets` and are used as `file:///assets/name.png`.
+On machines without displays nearby, run only the Juggler
+(`docker compose up -d juggler`); for more rooms run only the relay, each
+with its own `PIXMQ_RELAY_ID`.
+
 Settings come from `/etc/pixmq/pixmq.env` or flags (`-help`): broker URL and
 credentials, topic prefix (default `pixmq`), relay ID (default: host name),
 Bluetooth adapter, Home Assistant prefix (default `homeassistant`, empty

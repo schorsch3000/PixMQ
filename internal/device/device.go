@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"pixmq/internal/idm"
+	"github.com/schorsch3000/PixMQ/internal/idm"
 )
 
 // ackTimeout is how long to wait for the display's reply to a message.

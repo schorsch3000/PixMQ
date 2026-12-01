@@ -24,9 +24,9 @@ import (
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
-	"pixmq/internal/device"
-	"pixmq/internal/idm"
-	"pixmq/internal/testpattern"
+	"github.com/schorsch3000/PixMQ/internal/device"
+	"github.com/schorsch3000/PixMQ/internal/idm"
+	"github.com/schorsch3000/PixMQ/internal/testpattern"
 )
 
 func main() {

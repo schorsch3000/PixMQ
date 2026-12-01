@@ -1,0 +1,134 @@
+package render
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/gif"
+	"testing"
+	"time"
+
+	"pixmq/internal/testpattern"
+)
+
+func TestScaleAndRotate(t *testing.T) {
+	// 4x2 image: left half red, right half blue
+	src := image.NewRGBA(image.Rect(0, 0, 4, 2))
+	for y := 0; y < 2; y++ {
+		for x := 0; x < 4; x++ {
+			c := color.RGBA{255, 0, 0, 255}
+			if x >= 2 {
+				c = color.RGBA{0, 0, 255, 255}
+			}
+			src.SetRGBA(x, y, c)
+		}
+	}
+	m := &Media{Frames: []Frame{{Image: src}}}
+
+	contain, err := Scale(m, 8, Contain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := contain.Frames[0].Image
+	if got := img.RGBAAt(0, 0); got != (color.RGBA{0, 0, 0, 255}) {
+		t.Errorf("contain: top bar %v, want black", got)
+	}
+	if got := img.RGBAAt(0, 3); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("contain: left %v, want red", got)
+	}
+	if got := img.RGBAAt(7, 4); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("contain: right %v, want blue", got)
+	}
+
+	cover, _ := Scale(m, 8, Cover)
+	if got := cover.Frames[0].Image.RGBAAt(0, 0); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("cover: corner %v, want red", got)
+	}
+
+	// clockwise: the left (red) side ends up at the top
+	rotated, err := Rotate(cover, 90)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := rotated.Frames[0].Image
+	if got := r.RGBAAt(4, 0); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("rotate 90: top %v, want red", got)
+	}
+	if got := r.RGBAAt(4, 7); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("rotate 90: bottom %v, want blue", got)
+	}
+	if _, err := Rotate(cover, 45); err == nil {
+		t.Error("rotation 45 accepted")
+	}
+}
+
+func TestGIFRoundTrip(t *testing.T) {
+	m, err := Decode(testpattern.GIF(16, 8, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Frames) != 8 || !m.Animated() {
+		t.Fatalf("decoded %d frames", len(m.Frames))
+	}
+	scaled, err := Scale(m, 32, Contain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := EncodeGIF(scaled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := gif.DecodeAll(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Image) != 8 || g.Config.Width != 32 || g.Config.Height != 32 {
+		t.Fatalf("encoded %d frames %dx%d", len(g.Image), g.Config.Width, g.Config.Height)
+	}
+	for i, p := range g.Image {
+		if p.Bounds() != image.Rect(0, 0, 32, 32) {
+			t.Errorf("frame %d: bounds %v, want full frames", i, p.Bounds())
+		}
+		if g.Disposal[i] != gif.DisposalBackground {
+			t.Errorf("frame %d: disposal %d", i, g.Disposal[i])
+		}
+	}
+	if d := m.Duration(); d != 8*100*time.Millisecond {
+		t.Errorf("duration %v", d)
+	}
+}
+
+func TestPaletteManyColours(t *testing.T) {
+	// a smooth gradient with 4096 colours
+	img := image.NewRGBA(image.Rect(0, 0, 64, 64))
+	for y := 0; y < 64; y++ {
+		for x := 0; x < 64; x++ {
+			img.SetRGBA(x, y, color.RGBA{uint8(x * 4), uint8(y * 4), uint8((x + y) * 2), 255})
+		}
+	}
+	frames := []*image.RGBA{img}
+	pal := Palette(frames, 256)
+	if len(pal) != 256 {
+		t.Fatalf("palette has %d colours", len(pal))
+	}
+	// every pixel should find a close colour
+	worst := 0
+	for _, img := range frames {
+		for i := 0; i < len(img.Pix); i += 4 {
+			c := color.RGBA{img.Pix[i], img.Pix[i+1], img.Pix[i+2], 255}
+			p := pal[pal.Index(c)].(color.RGBA)
+			d := abs(int(c.R)-int(p.R)) + abs(int(c.G)-int(p.G)) + abs(int(c.B)-int(p.B))
+			worst = max(worst, d)
+		}
+	}
+	if worst > 30 {
+		t.Errorf("worst colour error %d", worst)
+	}
+}
+
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}

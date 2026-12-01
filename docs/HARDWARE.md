@@ -85,8 +85,22 @@ size can be detected, no manual config needed.
 - **A playing GIF stops while an upload runs**, for the whole upload.
 - **Storage slots** (index 0-11): storing an item starts the slot cycle
   immediately; the display then cycles through all stored items on its own,
-  without any BLE traffic. The display time in the header is in seconds
-  (5 s measured as 4-5 s on video).
+  without any BLE traffic.
+- **The display time is rounded down to a multiple of 5 s** (header value
+  in seconds). Measured on 2026-12-01, firmware 4.15, by eye and on video:
+
+  | Sent | Shown |
+  |------|-------|
+  | still, 3 s | never shown, skipped in the cycle |
+  | GIF (2 s loop), 4 s | one loop, then the next slot |
+  | still, 5 s / 7 s / 9 s | ~5 s |
+  | GIF (1 s loop), 8 s | 5 loops |
+  | still, 10 s | 10 s |
+  | GIF (1 s loop), 12 s | ~10 s |
+  | still, 29 s | 25 s |
+
+  A cycle whose only valid item is a GIF plays that GIF endlessly. The
+  official app only offers 5, 10, 30, 60 and 300 s, so it never hits this.
 - **"Show now"** (index 13) replaces the slot cycle and stays: a still image
   stayed for 25 s, a GIF kept playing.
 - **Re-uploading any stored item into its slot restarts the whole cycle**

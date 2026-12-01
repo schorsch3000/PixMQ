@@ -20,6 +20,7 @@ func main() {
 	flag.StringVar(&cfg.Username, "username", env("PIXMQ_USERNAME", ""), "MQTT user name")
 	flag.StringVar(&cfg.Password, "password", env("PIXMQ_PASSWORD", ""), "MQTT password")
 	flag.StringVar(&cfg.Prefix, "prefix", env("PIXMQ_PREFIX", "pixmq"), "topic prefix")
+	flag.BoolVar(&cfg.AllowFileURLs, "allow-file-urls", false, "allow file:// URLs for assets")
 	debug := flag.Bool("debug", false, "debug logging")
 	flag.Parse()
 

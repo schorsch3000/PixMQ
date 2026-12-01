@@ -222,6 +222,7 @@ pixmq/config/screen/<screen_id>   {"v":1,"mode":"scene","scene":"<scene_id>"}
   rotates every frame before upload. In a tiled group each member has its
   own rotation.
 - `size`: filled in by the Juggler from the device info; can be overridden.
+- `gamma`: colour correction for the LEDs, e.g. `2.2`; none if missing.
 - A screen ID is a device ID or a group ID.
 - On startup the Juggler subscribes to `pixmq/config/#` and builds its state
   from it.
@@ -282,10 +283,12 @@ target screen.
 The Juggler compiles a scene into one of two playback strategies:
 
 - **Stored** — if the expanded scene has at most 12 items, no dynamic
-  content, and every duration is a whole number of seconds. Each item is
+  content, and every duration is a multiple of 5 s (the display rounds
+  display times down to 5 s steps, see hardware findings). Each item is
   rendered and uploaded into a slot with its duration as the display time;
   transitions are baked into the neighbouring GIF or become their own item.
-  A loop count becomes a duration (loops x GIF length). The display cycles
+  A loop count becomes a duration (loops x GIF length, rounded up to 5 s;
+  the GIF keeps looping until then). The display cycles
   on its own. The screen freezes once during the upload; uploading an
   unchanged scene again is cheap (dedup).
 - **Live** — everything else. The Juggler keeps the timeline and uploads

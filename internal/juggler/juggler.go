@@ -1,9 +1,9 @@
 // Package juggler is PixMQ Frame Juggler: it renders content and plays it
 // on iDotMatrix displays through PixMQ relays. See DESIGN.md.
 //
-// So far it bootstraps displays: when a display connects, it sets the
-// display's clock, reads the device info and records the panel size in
-// <prefix>/config/device/<id>.
+// Implemented so far: the display bootstrap (set the clock, read the device
+// info, record the panel size in <prefix>/config/device/<id>) and the stored
+// playback of scenes on single displays (playback.go).
 package juggler
 
 import (
@@ -17,7 +17,9 @@ import (
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
+	"pixmq/internal/asset"
 	"pixmq/internal/device"
+	"pixmq/internal/scene"
 )
 
 const (
@@ -38,6 +40,8 @@ type Config struct {
 	Password string
 	Prefix   string
 	Version  string
+
+	AllowFileURLs bool // assets may be file:// URLs
 }
 
 // Juggler is the running Juggler.
@@ -46,14 +50,30 @@ type Juggler struct {
 	log    *slog.Logger
 	client mqtt.Client
 	bus    *device.Bus
+	assets *asset.Fetcher
 
 	mu            sync.Mutex
 	deviceConfigs map[string]map[string]any // by device ID, as received
+	panelSizes    map[string]int            // by device ID, from the device info
+	scenes        map[string]*scene.Scene
+	screens       map[string]screenConfig
+	players       map[string]*player // by device ID
 }
 
 // New creates the Juggler. Call Run to start it.
 func New(cfg Config, log *slog.Logger) *Juggler {
-	return &Juggler{cfg: cfg, log: log, deviceConfigs: map[string]map[string]any{}}
+	assets := asset.NewFetcher(15 * time.Second)
+	assets.AllowFiles = cfg.AllowFileURLs
+	return &Juggler{
+		cfg:           cfg,
+		log:           log,
+		assets:        assets,
+		deviceConfigs: map[string]map[string]any{},
+		panelSizes:    map[string]int{},
+		scenes:        map[string]*scene.Scene{},
+		screens:       map[string]screenConfig{},
+		players:       map[string]*player{},
+	}
 }
 
 // Run connects to the broker and runs until stop is closed.
@@ -95,9 +115,14 @@ func (j *Juggler) mqttOptions() *mqtt.ClientOptions {
 	// paho runs this in its own goroutine, so it may wait for tokens
 	opts.SetOnConnectHandler(func(c mqtt.Client) {
 		j.log.Info("connected to broker", "broker", j.cfg.Broker)
-		t := c.Subscribe(j.topic("config", "device", "+"), qos, j.onDeviceConfig)
-		if t.Wait() && t.Error() != nil {
-			j.log.Error("subscribe to device config", "err", t.Error())
+		for filter, handler := range map[string]mqtt.MessageHandler{
+			j.topic("config", "device", "+"): j.onDeviceConfig,
+			j.topic("config", "scene", "+"):  j.onSceneConfig,
+			j.topic("config", "screen", "+"): j.onScreenConfig,
+		} {
+			if t := c.Subscribe(filter, qos, handler); t.Wait() && t.Error() != nil {
+				j.log.Error("subscribe", "topic", filter, "err", t.Error())
+			}
 		}
 		time.Sleep(configSettle)
 		if err := j.bus.Start(); err != nil {
@@ -139,18 +164,21 @@ func (j *Juggler) publish(topic string, retained bool, payload any) {
 
 func (j *Juggler) onDeviceConfig(_ mqtt.Client, msg mqtt.Message) {
 	id := strings.TrimPrefix(msg.Topic(), j.topic("config", "device")+"/")
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	if len(msg.Payload()) == 0 {
-		delete(j.deviceConfigs, id)
-		return
-	}
 	var cfg map[string]any
-	if err := json.Unmarshal(msg.Payload(), &cfg); err != nil {
-		j.log.Warn("invalid device config", "device", id, "err", err)
-		return
+	if len(msg.Payload()) > 0 {
+		if err := json.Unmarshal(msg.Payload(), &cfg); err != nil {
+			j.log.Warn("invalid device config", "device", id, "err", err)
+			return
+		}
 	}
-	j.deviceConfigs[id] = cfg
+	j.mu.Lock()
+	if cfg == nil {
+		delete(j.deviceConfigs, id)
+	} else {
+		j.deviceConfigs[id] = cfg
+	}
+	j.mu.Unlock()
+	j.kick(id)
 }
 
 // bootstrap prepares a display that just connected.
@@ -166,11 +194,13 @@ func (j *Juggler) bootstrap(d *device.Device) {
 	j.log.Info("display connected", "device", d.ID, "relay", d.Status().Relay,
 		"firmware", info.Firmware, "size", info.Size, "protected", info.Protected, "reply", fmt.Sprintf("%x", info.Raw))
 	if info.Size == 0 {
+		j.kick(d.ID)
 		return
 	}
 
 	// record the panel size, keeping everything else in the config
 	j.mu.Lock()
+	j.panelSizes[d.ID] = info.Size
 	cfg := map[string]any{"v": 1}
 	for k, v := range j.deviceConfigs[d.ID] {
 		cfg[k] = v
@@ -184,4 +214,5 @@ func (j *Juggler) bootstrap(d *device.Device) {
 	if !known {
 		j.publish(j.topic("config", "device", d.ID), true, cfg)
 	}
+	j.kick(d.ID)
 }

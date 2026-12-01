@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -71,10 +72,11 @@ func commandChanges(command, value string) (map[string]any, error) {
 		}
 		return nil, fmt.Errorf("power: %q is not on or off", value)
 	case "brightness":
-		v, err := strconv.Atoi(value)
+		f, err := strconv.ParseFloat(value, 64) // Home Assistant may send "60.0"
 		if err != nil {
 			return nil, fmt.Errorf("brightness: %q is not a number", value)
 		}
+		v := int(math.Round(f))
 		if v <= 0 {
 			return map[string]any{"power": false}, nil
 		}

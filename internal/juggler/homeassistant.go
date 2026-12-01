@@ -109,6 +109,19 @@ func (j *Juggler) publishDiscovery() {
 			"brightness_state_topic":    base + "/state",
 			"brightness_value_template": "{{ value_json.brightness | default(100) }}",
 		})
+		// A separate brightness entity: some Home Assistant versions (2022.6
+		// tested) show no brightness slider for the light.
+		entity("number", "brightness", map[string]any{
+			"name":                "Brightness",
+			"command_topic":       base + "/cmd/brightness",
+			"state_topic":         base + "/state",
+			"value_template":      "{{ value_json.brightness | default(100) }}",
+			"min":                 5,
+			"max":                 100,
+			"step":                5,
+			"unit_of_measurement": "%",
+			"icon":                "mdi:brightness-6",
+		})
 		entity("select", "mode", map[string]any{
 			"name":           "Mode",
 			"command_topic":  base + "/cmd/mode",

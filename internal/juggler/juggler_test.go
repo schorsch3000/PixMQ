@@ -617,3 +617,35 @@ func TestInteractiveTransition(t *testing.T) {
 	e.b.Publish("pixmq/screen/"+d1+"/draw", false, []byte(`{"id":"odd","op":"fill","color":"red","transition":{"effect":"spin"}}`))
 	e.waitFor("a warning", func() bool { return e.result(`"id":"odd","ok":true,"warning":"shown without transition`) })
 }
+
+func TestRebootDuringUpload(t *testing.T) {
+	e := start(t)
+	d := e.displays[d1]
+	var chunks atomic.Int32
+	d.OnMessage(func(msg []byte) bool {
+		// the display reboots in the middle of the big GIF
+		if len(msg) > 16 && msg[2] == idm.TypeGIF && chunks.Add(1) == 3 {
+			go func() {
+				d.Disconnect()
+				time.Sleep(100 * time.Millisecond)
+				d.OnMessage(nil)
+				d.Connect()
+			}()
+			return true
+		}
+		return false
+	})
+	e.config("config/scene/big", `{"v":1,"items":[
+		{"type":"image","url":"red.png","duration":"5s"},
+		{"type":"animation","url":"big.gif","duration":"10s"}]}`)
+	e.config("config/screen/"+d1, `{"v":1,"mode":"scene","scene":"big"}`)
+
+	e.stored(d1, 5, 10)
+	if chunks.Load() < 3 {
+		t.Fatal("the upload was not interrupted")
+	}
+	e.waitFor("stored state without error", func() bool {
+		s := e.state(d1)
+		return s["playback"] == "stored" && s["error"] == nil
+	})
+}

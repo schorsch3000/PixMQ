@@ -93,6 +93,8 @@ pixmq/config/scene/<scene_id>               retained        users
 pixmq/config/screen/<screen_id>             retained        users
 
 pixmq/juggler/status                        retained, LWT   Juggler
+pixmq/juggler/device/<device_id>            retained        Juggler (its slot knowledge)
+pixmq/juggler/screen/<screen_id>/layers     retained        Juggler (interactive layers)
 pixmq/screen/<screen_id>/state              retained        Juggler
 pixmq/screen/<screen_id>/cmd/<command>      -               users -> Juggler
 pixmq/screen/<screen_id>/draw               -               users -> Juggler
@@ -195,7 +197,10 @@ display's acknowledgement on `rx` where the protocol needs one.
   is not set.
 - **Device state cache:** what is stored in which slot (CRC, display time),
   what is shown now. Reset when a display reconnects, then restore the
-  screen's desired state.
+  screen's desired state. Saved per relay connection in
+  `pixmq/juggler/device/<id>`: a restarted Juggler takes it over when the
+  connection is the same and uploads only what changed. Interactive layers
+  are saved as their draw operations in `pixmq/juggler/screen/<id>/layers`.
 - **Rendering:** scenes and draw commands rendered for the screen's size and
   each member's rotation, encoded as PNG (stills) or GIF (anything that
   moves). GIF rules from the reference client: full frames, one 256 colour

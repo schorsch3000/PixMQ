@@ -2,6 +2,7 @@ package juggler
 
 import (
 	"context"
+	"fmt"
 	"hash/crc32"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/schorsch3000/PixMQ/internal/canvas"
 	"github.com/schorsch3000/PixMQ/internal/idm"
 	"github.com/schorsch3000/PixMQ/internal/render"
+	"github.com/schorsch3000/PixMQ/internal/scene"
 )
 
 // drawSettle collects draw operations that arrive together into one upload.
@@ -16,11 +18,15 @@ var drawSettle = 50 * time.Millisecond
 
 // drawResult is pixmq/screen/<id>/result, the answer to a draw operation.
 type drawResult struct {
-	V     int    `json:"v"`
-	ID    string `json:"id,omitempty"`
-	OK    bool   `json:"ok"`
-	Error string `json:"error,omitempty"`
+	V       int    `json:"v"`
+	ID      string `json:"id,omitempty"`
+	OK      bool   `json:"ok"`
+	Error   string `json:"error,omitempty"`
+	Warning string `json:"warning,omitempty"`
 }
+
+// slowUpload is the upload time from which results and states warn.
+const slowUpload = 5 * time.Second
 
 // mode returns the configured mode of a screen.
 func (j *Juggler) mode(screen string) string {
@@ -136,6 +142,7 @@ func (j *Juggler) applyInteractive(p *player, groupType string, ready []*member,
 		}
 	}
 	log := layerLog{V: 1, Width: width, Height: height, Ops: saved.Ops}
+	var results []drawResult
 	for _, op := range ops {
 		res := drawResult{V: 1, ID: op.ID, OK: true}
 		if err := c.Apply(ctx, op, canvas.Fetch(j.fetch)); err != nil {
@@ -144,8 +151,16 @@ func (j *Juggler) applyInteractive(p *player, groupType string, ready []*member,
 			log.Ops = recordOp(log.Ops, op)
 			changed = true
 		}
-		j.publishResult(p.screen, res)
+		results = append(results, res)
 	}
+	// the results go out before the upload, with a warning if it is long
+	warning := ""
+	defer func() {
+		for _, res := range results {
+			res.Warning = warning
+			j.publishResult(p.screen, res)
+		}
+	}()
 	if changed {
 		j.mu.Lock()
 		j.layerLogs[p.screen] = log
@@ -172,7 +187,15 @@ func (j *Juggler) applyInteractive(p *player, groupType string, ready []*member,
 			continue // already shown
 		}
 		uploads[m] = u
+		if d := scene.EstimateUpload(len(u.data)); d > slowUpload {
+			warning = fmt.Sprintf("the upload of %d KB takes about %.0f s, the display freezes meanwhile; max_kb in the device config shrinks animations", len(u.data)/1024, d.Seconds())
+		}
 	}
+	for _, res := range results {
+		res.Warning = warning
+		j.publishResult(p.screen, res)
+	}
+	results = nil
 	if len(uploads) > 0 {
 		var targets []*member
 		for m := range uploads {
@@ -218,11 +241,6 @@ func frameFor(composed *render.Media, m *member, groupType string) (upload, erro
 	if err != nil {
 		return upload{}, err
 	}
-	media = render.Gamma(media, t.Gamma)
-	if media.Animated() {
-		data, err := render.EncodeGIF(media)
-		return upload{kind: idm.TypeGIF, data: data}, err
-	}
-	data, err := render.EncodePNG(media)
-	return upload{kind: idm.TypeImage, data: data}, err
+	u, err := scene.EncodeLimited(render.Gamma(media, t.Gamma), t)
+	return upload{kind: u.Type, data: u.Data}, err
 }

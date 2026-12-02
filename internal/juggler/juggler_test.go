@@ -133,6 +133,8 @@ func fetch(_ context.Context, url string) ([]byte, error) {
 		return testpattern.Solid(32, testpattern.Blue), nil
 	case "anim.gif":
 		return testpattern.GIF(32, 10, 1), nil
+	case "big.gif": // about 40 KB: 10 s to upload
+		return testpattern.GIF(32, 100, 1), nil
 	}
 	return nil, fmt.Errorf("not found: %s", url)
 }
@@ -555,4 +557,29 @@ func TestDiscoveryCleanup(t *testing.T) {
 	if e.b.Retained("homeassistant/light/pixmq_"+d1+"/light/config") == nil {
 		t.Error("removed a current entity")
 	}
+}
+
+func TestSlowUploadWarningAndLimit(t *testing.T) {
+	e := start(t)
+	e.config("config/scene/big", `{"v":1,"items":[{"type":"animation","url":"big.gif","duration":"10s"}]}`)
+	e.config("config/screen/"+d1, `{"v":1,"mode":"scene","scene":"big"}`)
+	e.stored(d1, 10)
+	e.waitFor("a warning", func() bool {
+		w, _ := e.state(d1)["warning"].(string)
+		return strings.Contains(w, "freezes")
+	})
+
+	// max_kb shrinks the animation and the warning goes away
+	e.config("config/device/"+d1, `{"v":1,"size":32,"max_kb":8}`)
+	e.waitFor("a smaller upload", func() bool {
+		s := e.displays[d1].Slots()[0]
+		return len(s.Data) > 0 && len(s.Data) <= 8*1024 && s.Type == idm.TypeGIF
+	})
+	e.waitFor("no warning", func() bool { return e.state(d1)["warning"] == nil })
+
+	// interactive: the draw result warns
+	e.config("config/screen/"+d2, `{"v":1,"mode":"interactive"}`)
+	e.waitFor("interactive", func() bool { return e.state(d2)["mode"] == "interactive" })
+	e.b.Publish("pixmq/screen/"+d2+"/draw", false, []byte(`{"id":"big","op":"image","url":"big.gif"}`))
+	e.waitFor("a warning in the result", func() bool { return e.result(`"id":"big","ok":true,"warning":"the upload of`) })
 }

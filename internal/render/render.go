@@ -309,3 +309,20 @@ func Gamma(m *Media, gamma float64) *Media {
 	}
 	return out
 }
+
+// HalveFrames keeps every second frame of an animation, each shown as long
+// as the two it replaces: half the size, the same length.
+func HalveFrames(m *Media) *Media {
+	if len(m.Frames) < 2 {
+		return m
+	}
+	out := &Media{}
+	for i := 0; i < len(m.Frames); i += 2 {
+		f := m.Frames[i]
+		if i+1 < len(m.Frames) {
+			f.Delay += m.Frames[i+1].Delay
+		}
+		out.Frames = append(out.Frames, f)
+	}
+	return out
+}

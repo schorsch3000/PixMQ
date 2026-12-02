@@ -94,6 +94,7 @@ An empty retained message deletes a document.
 | `size` | panel size; filled in by the Juggler from the display |
 | `rotation` | `0`, `90`, `180`, `270`: degrees clockwise every picture is turned |
 | `gamma` | colour correction, default `2.2`, `1` turns it off |
+| `max_kb` | largest upload in KB: bigger animations lose every second frame until they fit (same length, less smooth); uploads run at about 4 KB/s and freeze the display |
 | `enabled` | `false`: the relay disconnects the display and leaves it alone, e.g. to use the official app |
 
 ### Scenes: `pixmq/config/scene/<id>`
@@ -194,7 +195,8 @@ config, so the state survives reboots.
 | `mode` | `scene`, `interactive` |
 
 The answer comes on `pixmq/screen/<id>/result`, the current state on
-`pixmq/screen/<id>/state` (retained).
+`pixmq/screen/<id>/state` (retained). The state and the results of draw
+operations carry a `warning` when an upload takes longer than 5 s.
 
 ## Interactive mode
 

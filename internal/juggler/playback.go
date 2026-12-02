@@ -76,6 +76,7 @@ type screenState struct {
 	Power      bool      `json:"power"`
 	Brightness int       `json:"brightness,omitempty"`
 	Error      string    `json:"error,omitempty"`
+	Warning    string    `json:"warning,omitempty"` // e.g. uploads that freeze the display long
 	Since      time.Time `json:"since"`
 }
 
@@ -355,6 +356,14 @@ func (j *Juggler) apply(p *player) error {
 		m.items = stored.Items
 	}
 	state.Items = len(ready[0].items)
+	var total int
+	for _, item := range ready[0].items {
+		total += len(item.Data)
+	}
+	if d := scene.EstimateUpload(total); d > slowUpload {
+		state.Warning = fmt.Sprintf("storing this scene (%d KB) takes about %.0f s, the display freezes meanwhile; max_kb in the device config shrinks animations",
+			total/1024, d.Seconds())
+	}
 
 	start := time.Now()
 	if err := forEach(ready, func(m *member) error { return j.store(ctx, m) }); err != nil {
@@ -436,6 +445,9 @@ func (j *Juggler) targetLocked(deviceID string, width, height int) scene.Target 
 	}
 	if gamma, ok := dc["gamma"].(float64); ok {
 		t.Gamma = gamma
+	}
+	if kb, ok := dc["max_kb"].(float64); ok && kb > 0 {
+		t.MaxBytes = int(kb * 1024)
 	}
 	return t
 }

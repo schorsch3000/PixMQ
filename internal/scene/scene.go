@@ -158,6 +158,7 @@ type Target struct {
 	Crop     image.Rectangle // empty: the whole canvas
 	Rotation int             // degrees clockwise, applied to every frame
 	Gamma    float64         // colour correction, 0 or 1 for none
+	MaxBytes int             // animations are shrunk to this size, 0: no limit
 }
 
 // Fetch returns the bytes of an asset URL.
@@ -313,6 +314,24 @@ type Upload struct {
 	Data []byte
 }
 
+// EstimateUpload is about how long uploading n bytes takes; the display
+// freezes meanwhile (measured: 0.9 s per 4 KB chunk, see docs/HARDWARE.md).
+func EstimateUpload(n int) time.Duration {
+	return 300*time.Millisecond + time.Duration(n)*time.Second/4300
+}
+
+// EncodeLimited is Encode for a target: animations larger than its
+// MaxBytes lose every second frame until they fit (the length stays).
+func EncodeLimited(media *render.Media, t Target) (Upload, error) {
+	for {
+		u, err := Encode(media)
+		if err != nil || t.MaxBytes <= 0 || len(u.Data) <= t.MaxBytes || len(media.Frames) < 2 {
+			return u, err
+		}
+		media = render.HalveFrames(media)
+	}
+}
+
 // Encode encodes media as PNG (still) or GIF (animation).
 func Encode(media *render.Media) (Upload, error) {
 	if media.Animated() {
@@ -401,6 +420,6 @@ func compileItem(ctx context.Context, prev, item Item, t Target, fetch Fetch) (S
 	if duration%TimeStep != 0 || duration < TimeStep || duration.Seconds() > math.MaxUint16 {
 		return StoredItem{}, fmt.Errorf("%w: duration %v is not a multiple of %v", ErrNotStorable, duration, TimeStep)
 	}
-	u, err := Encode(media)
+	u, err := EncodeLimited(media, t)
 	return StoredItem{Type: u.Type, Data: u.Data, Seconds: uint16(duration.Seconds())}, err
 }

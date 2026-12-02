@@ -185,3 +185,21 @@ func TestRandomTransitionStable(t *testing.T) {
 		t.Error("WithEffect changed the original item")
 	}
 }
+
+func TestEncodeLimited(t *testing.T) {
+	media, err := Render(context.Background(), Item{Type: "animation", URL: "anim.gif"}, Target{Width: 32, Height: 32}, fetch, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	full, _ := Encode(media)
+	limited, err := EncodeLimited(media, Target{MaxBytes: len(full.Data) / 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(limited.Data) > len(full.Data)/2 || limited.Type != idm.TypeGIF {
+		t.Errorf("%d bytes (type %d), want at most %d", len(limited.Data), limited.Type, len(full.Data)/2)
+	}
+	if d := EstimateUpload(4096); d < time.Second || d > 1300*time.Millisecond {
+		t.Errorf("estimate for one chunk %v", d)
+	}
+}

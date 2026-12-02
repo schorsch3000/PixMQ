@@ -99,7 +99,8 @@ func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members [
 	start := time.Now()
 	var end time.Time
 	shown := map[*member]uint32{} // CRC of what this item put on the display
-	renderAt := start             // the time the content is rendered for
+	warned := false
+	renderAt := start // the time the content is rendered for
 	for {
 		now := renderAt
 		uploads := map[*member]scene.Upload{}
@@ -128,9 +129,13 @@ func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members [
 			if err != nil {
 				return err
 			}
-			u, err := scene.Encode(media)
+			u, err := scene.EncodeLimited(media, m.target)
 			if err != nil {
 				return err
+			}
+			if d := scene.EstimateUpload(len(u.Data)); d > slowUpload && !warned {
+				warned = true
+				j.log.Warn("live item uploads slowly, the display freezes meanwhile", "type", item.Type, "kb", len(u.Data)/1024, "seconds", d.Round(time.Second))
 			}
 			crc := crc32.ChecksumIEEE(u.Data)
 			shown[m] = crc

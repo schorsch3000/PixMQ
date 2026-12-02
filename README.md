@@ -123,7 +123,10 @@ A playlist, played in a loop.
 
 Transition effects: `fade`, `slide-left`, `slide-right`, `slide-up`,
 `slide-down` (the next picture pushes the current one out), `wipe-left`,
-`wipe-right`, `wipe-up`, `wipe-down` (an edge uncovers the next picture). The
+`wipe-right`, `wipe-up`, `wipe-down` (an edge uncovers the next picture),
+`wipe-up-left`, `wipe-up-right`, `wipe-down-left`, `wipe-down-right` (a
+diagonal edge from the opposite corner), `zigzag-left`, `zigzag-right`,
+`zigzag-up`, `zigzag-down` (a wipe with a zigzag edge). The
 transition becomes the start of the next item's animation, so it also works
 in stored scenes and does not count as an item; its time is part of the next
 item's duration.

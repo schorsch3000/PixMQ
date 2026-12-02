@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/gif"
 	"testing"
 	"time"
@@ -174,6 +175,14 @@ func TestTransitions(t *testing.T) {
 		if len(frames) != 6 {
 			t.Errorf("%s: %d frames, want 6", effect, len(frames))
 		}
+		// every effect starts near a and ends near b
+		first, last := frames[0].Image, frames[5].Image
+		if first.RGBAAt(4, 4) == blue {
+			t.Errorf("%s: centre already b in the first frame", effect)
+		}
+		if last.RGBAAt(4, 4) == red {
+			t.Errorf("%s: centre still a in the last frame", effect)
+		}
 	}
 
 	// slide-left, halfway (frame 3 of 5: progress 0.5): left half still a,
@@ -198,6 +207,33 @@ func TestTransitions(t *testing.T) {
 	frames, _ = Transition(a, b, "fade", 50*time.Millisecond)
 	if got := frames[0].Image.RGBAAt(0, 0); got.R < 120 || got.R > 135 || got.B < 120 || got.B > 135 {
 		t.Errorf("fade: %v", got)
+	}
+	// wipe-down-right: starts in the top left corner
+	frames, _ = Transition(a, b, "wipe-down-right", 250*time.Millisecond)
+	if got := frames[0].Image.RGBAAt(0, 0); got != blue {
+		t.Errorf("wipe-down-right: top left %v, want blue", got)
+	}
+	if got := frames[4].Image.RGBAAt(7, 7); got != red {
+		t.Errorf("wipe-down-right: bottom right %v, want red", got)
+	}
+	// zigzag-right on 32 pixels: teeth of 4 pixels, so halfway the edge
+	// is further right on rows at a tooth's tip than between teeth
+	big := func(c color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+		draw.Draw(img, img.Bounds(), image.NewUniform(c), image.Point{}, draw.Src)
+		return img
+	}
+	frames, _ = Transition(big(red), big(blue), "zigzag-right", 250*time.Millisecond)
+	edge := func(y int) int {
+		for x := 0; x < 32; x++ {
+			if frames[2].Image.RGBAAt(x, y) == red {
+				return x
+			}
+		}
+		return 32
+	}
+	if edge(0) != edge(4)+4 {
+		t.Errorf("zigzag-right: edge at row 0 %d, at row 4 %d, want 4 apart", edge(0), edge(4))
 	}
 	if _, err := Transition(a, b, "spin", time.Second); err == nil {
 		t.Error("unknown effect accepted")

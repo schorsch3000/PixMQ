@@ -15,6 +15,38 @@ var Effects = []string{
 	"fade",
 	"slide-left", "slide-right", "slide-up", "slide-down",
 	"wipe-left", "wipe-right", "wipe-up", "wipe-down",
+	"wipe-up-left", "wipe-up-right", "wipe-down-left", "wipe-down-right",
+	"zigzag-left", "zigzag-right", "zigzag-up", "zigzag-down",
+}
+
+// wipes maps a wipe effect to the position of a pixel along the direction
+// of the moving edge (0 is uncovered first) and the total span. A pixel
+// shows b once the edge passed it.
+var wipes = map[string]func(x, y, w, h int) (pos, span int){
+	"wipe-right":      func(x, y, w, h int) (int, int) { return x, w },
+	"wipe-left":       func(x, y, w, h int) (int, int) { return w - 1 - x, w },
+	"wipe-down":       func(x, y, w, h int) (int, int) { return y, h },
+	"wipe-up":         func(x, y, w, h int) (int, int) { return h - 1 - y, h },
+	"wipe-down-right": func(x, y, w, h int) (int, int) { return x + y, w + h - 1 },
+	"wipe-down-left":  func(x, y, w, h int) (int, int) { return w - 1 - x + y, w + h - 1 },
+	"wipe-up-right":   func(x, y, w, h int) (int, int) { return x + h - 1 - y, w + h - 1 },
+	"wipe-up-left":    func(x, y, w, h int) (int, int) { return w - 1 - x + h - 1 - y, w + h - 1 },
+	"zigzag-right":    func(x, y, w, h int) (int, int) { a := tooth(h); return x + zigzag(y, a), w + a },
+	"zigzag-left":     func(x, y, w, h int) (int, int) { a := tooth(h); return w - 1 - x + zigzag(y, a), w + a },
+	"zigzag-down":     func(x, y, w, h int) (int, int) { a := tooth(w); return y + zigzag(x, a), h + a },
+	"zigzag-up":       func(x, y, w, h int) (int, int) { a := tooth(w); return h - 1 - y + zigzag(x, a), h + a },
+}
+
+// tooth is the depth of the zigzag teeth: 4 pixels on 32 pixels.
+func tooth(length int) int { return max(length/8, 2) }
+
+// zigzag is a triangle wave from 0 to a with a period of 2a.
+func zigzag(t, a int) int {
+	m := t % (2 * a)
+	if m > a {
+		return 2*a - m
+	}
+	return m
 }
 
 // Transition renders the frames that lead from picture a to picture b
@@ -23,6 +55,8 @@ var Effects = []string{
 //	fade        b fades in over a
 //	slide-left  b pushes a out to the left (right, up, down alike)
 //	wipe-left   an edge moves from right to left and uncovers b (right, up, down alike)
+//	wipe-up-left  a diagonal edge moves from the bottom right corner to the top left
+//	zigzag-left   like wipe-left with a zigzag edge
 func Transition(a, b *image.RGBA, effect string, d time.Duration) ([]Frame, error) {
 	if a.Bounds() != b.Bounds() {
 		return nil, fmt.Errorf("transition between %v and %v", a.Bounds(), b.Bounds())
@@ -32,7 +66,7 @@ func Transition(a, b *image.RGBA, effect string, d time.Duration) ([]Frame, erro
 	var frames []Frame
 	for k := 0; k < n; k++ {
 		p := float64(k+1) / float64(n+1) // progress, neither 0 (a) nor 1 (b)
-		img := image.NewRGBA(a.Bounds())
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
 		dx, dy := int(p*float64(w)+0.5), int(p*float64(h)+0.5)
 		switch effect {
 		case "fade":
@@ -51,20 +85,21 @@ func Transition(a, b *image.RGBA, effect string, d time.Duration) ([]Frame, erro
 		case "slide-down":
 			place(img, a, 0, dy)
 			place(img, b, 0, dy-h)
-		case "wipe-left":
-			copy(img.Pix, a.Pix)
-			draw.Draw(img, image.Rect(w-dx, 0, w, h), b, image.Pt(w-dx, 0), draw.Src)
-		case "wipe-right":
-			copy(img.Pix, a.Pix)
-			draw.Draw(img, image.Rect(0, 0, dx, h), b, image.Point{}, draw.Src)
-		case "wipe-up":
-			copy(img.Pix, a.Pix)
-			draw.Draw(img, image.Rect(0, h-dy, w, h), b, image.Pt(0, h-dy), draw.Src)
-		case "wipe-down":
-			copy(img.Pix, a.Pix)
-			draw.Draw(img, image.Rect(0, 0, w, dy), b, image.Point{}, draw.Src)
 		default:
-			return nil, fmt.Errorf("unknown transition effect %q", effect)
+			wipe, ok := wipes[effect]
+			if !ok {
+				return nil, fmt.Errorf("unknown transition effect %q", effect)
+			}
+			for y := 0; y < h; y++ {
+				for x := 0; x < w; x++ {
+					src := a
+					if pos, span := wipe(x, y, w, h); float64(pos) < p*float64(span) {
+						src = b
+					}
+					i := src.PixOffset(src.Rect.Min.X+x, src.Rect.Min.Y+y)
+					copy(img.Pix[img.PixOffset(x, y):][:4], src.Pix[i:i+4])
+				}
+			}
 		}
 		frames = append(frames, Frame{Image: img, Delay: TransitionFrameTime})
 	}

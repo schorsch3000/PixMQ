@@ -17,6 +17,14 @@ import (
 // liveErrorPause is the wait after an item failed, before the next one.
 const liveErrorPause = 5 * time.Second
 
+// Dynamic items are rendered for the next full second and uploaded ahead of
+// it by the time an upload takes, so a clock changes on the second. The
+// upload time is measured; initialUploadLead is the estimate before that.
+const (
+	initialUploadLead = 300 * time.Millisecond
+	maxUploadLead     = 800 * time.Millisecond
+)
+
 // liveRun is a running live playback of a screen.
 type liveRun struct {
 	key    string // what it plays where; a change restarts it
@@ -65,10 +73,11 @@ func (j *Juggler) stopLive(p *player) {
 
 // runLive plays the items in a loop until ctx ends.
 func (j *Juggler) runLive(ctx context.Context, screen string, items []scene.Item, members []*member) {
+	lead := initialUploadLead
 	for ctx.Err() == nil {
 		for i, item := range items {
 			prev := items[(i+len(items)-1)%len(items)]
-			if err := j.playLive(ctx, prev, item, members); err != nil && ctx.Err() == nil {
+			if err := j.playLive(ctx, prev, item, members, &lead); err != nil && ctx.Err() == nil {
 				j.log.Warn("live item failed", "screen", screen, "type", item.Type, "err", err)
 				sleep(ctx, liveErrorPause)
 			}
@@ -80,14 +89,15 @@ func (j *Juggler) runLive(ctx context.Context, screen string, items []scene.Item
 }
 
 // playLive shows one item with "show now" for its duration, the first time
-// with its transition from prev. Dynamic items are rendered again every
-// second and uploaded when they changed.
-func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members []*member) error {
+// with its transition from prev. Dynamic items are rendered again for every
+// second and uploaded when they changed; lead is the measured upload time.
+func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members []*member, lead *time.Duration) error {
 	start := time.Now()
 	var end time.Time
 	shown := map[*member]uint32{} // CRC of what this item put on the display
+	renderAt := start             // the time the content is rendered for
 	for {
-		now := time.Now()
+		now := renderAt
 		uploads := map[*member]scene.Upload{}
 		for _, m := range members {
 			if !m.d.Connected() {
@@ -97,7 +107,7 @@ func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members [
 			if !item.Dynamic() && !end.IsZero() && showing && current.CRC == shown[m] {
 				continue // unchanged still or animation, nothing to render
 			}
-			if _, entered := shown[m]; entered && now.Before(start.Add(item.TransitionLength())) {
+			if _, entered := shown[m]; entered && time.Now().Before(start.Add(item.TransitionLength())) {
 				continue // let the transition play before updating
 			}
 			var media *render.Media
@@ -130,6 +140,7 @@ func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members [
 			for m := range uploads {
 				targets = append(targets, m)
 			}
+			began := time.Now()
 			err := uploadTogether(targets, func(m *member) error {
 				u := uploads[m]
 				return m.d.Upload(ctx, u.Type, u.Data, idm.IndexShowNow, 0)
@@ -137,19 +148,27 @@ func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members [
 			if err != nil && !onlyNotConnected(err) {
 				return err
 			}
+			if err == nil && item.Dynamic() {
+				took := time.Since(began)
+				*lead = min((*lead*7+took*3)/10, maxUploadLead)
+			}
 		}
 		if end.IsZero() {
 			end = start.Add(scene.DefaultImageDuration) // no display to render for
 		}
 
-		next := now.Truncate(time.Second).Add(time.Second)
+		next := renderAt.Truncate(time.Second).Add(time.Second)
+		for !next.After(time.Now()) { // fell behind: skip to the coming second
+			next = next.Add(time.Second)
+		}
 		if !next.Before(end) {
 			sleep(ctx, time.Until(end))
 			return nil
 		}
-		if !sleep(ctx, time.Until(next)) {
+		if !sleep(ctx, time.Until(next.Add(-*lead))) {
 			return nil
 		}
+		renderAt = next
 	}
 }
 

@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"image"
 	"math"
+	"math/rand/v2"
 	"time"
 
 	"github.com/schorsch3000/PixMQ/internal/canvas"
@@ -207,6 +209,17 @@ func RenderEntry(ctx context.Context, prev, item Item, t Target, fetch Fetch, no
 	return media, duration, err
 }
 
+// WithEffect returns the item with a random transition effect resolved
+// (render.PickEffect).
+func (item Item) WithEffect(r *rand.Rand) Item {
+	if item.Transition != nil {
+		tr := *item.Transition
+		tr.Effect = render.PickEffect(tr.Effect, r)
+		item.Transition = &tr
+	}
+	return item
+}
+
 // TransitionLength is how long an item's transition plays, 0 without one.
 func (item Item) TransitionLength() time.Duration {
 	if item.Transition == nil {
@@ -354,9 +367,18 @@ func CompileStored(ctx context.Context, items []Item, t Target, fetch Fetch) (*S
 			return nil, fmt.Errorf("%w: item %d changes over time", ErrNotStorable, i+1)
 		}
 	}
+	// Random transitions are picked once per scene content: the same for
+	// every display of a group, and unchanged when the scene is compiled
+	// again (a new pick would upload the item again).
+	doc, _ := json.Marshal(items)
+	h := fnv.New64a()
+	h.Write(doc)
+	seed := h.Sum64()
+
 	out := &Stored{}
 	for i, item := range items {
 		prev := items[(i+len(items)-1)%len(items)]
+		item = item.WithEffect(rand.New(rand.NewPCG(seed, uint64(i))))
 		si, err := compileItem(ctx, prev, item, t, fetch)
 		if err != nil {
 			return nil, fmt.Errorf("item %d: %w", i+1, err)

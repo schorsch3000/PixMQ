@@ -6,6 +6,8 @@ import (
 	"image/color"
 	"image/draw"
 	"image/gif"
+	"math/rand/v2"
+	"strings"
 	"testing"
 	"time"
 
@@ -237,5 +239,45 @@ func TestTransitions(t *testing.T) {
 	}
 	if _, err := Transition(a, b, "spin", time.Second); err == nil {
 		t.Error("unknown effect accepted")
+	}
+}
+
+func TestPickEffect(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	kinds := map[string]int{}
+	const n = 40000
+	for i := 0; i < n; i++ {
+		e := PickEffect("random", r)
+		kind, _, _ := strings.Cut(e, "-")
+		kinds[kind]++
+		if _, err := Transition(image.NewRGBA(image.Rect(0, 0, 2, 2)), image.NewRGBA(image.Rect(0, 0, 2, 2)), e, 50*time.Millisecond); err != nil {
+			t.Fatalf("%s: %v", e, err)
+		}
+	}
+	for _, kind := range []string{"fade", "slide", "wipe", "zigzag"} {
+		if share := float64(kinds[kind]) / n; share < 0.23 || share > 0.27 {
+			t.Errorf("%s: %.3f of the picks, want about 0.25", kind, share)
+		}
+	}
+	for i := 0; i < 100; i++ {
+		if e := PickEffect("zigzag-random", r); !strings.HasPrefix(e, "zigzag-") || e == "zigzag-random" {
+			t.Fatalf("zigzag-random gave %s", e)
+		}
+	}
+	if e := PickEffect("fade", r); e != "fade" {
+		t.Errorf("fade gave %s", e)
+	}
+}
+
+func TestEncodeGIFDeterministic(t *testing.T) {
+	m, err := Decode(testpattern.GIF(32, 16, 7)) // more than 256 colours
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _ := EncodeGIF(m)
+	for i := 0; i < 5; i++ {
+		if again, _ := EncodeGIF(m); !bytes.Equal(first, again) {
+			t.Fatal("the same frames encode to different GIFs")
+		}
 	}
 }

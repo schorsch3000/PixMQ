@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"hash/crc32"
+	"math/rand/v2"
 	"time"
 
 	"github.com/schorsch3000/PixMQ/internal/device"
@@ -92,6 +93,9 @@ func (j *Juggler) runLive(ctx context.Context, screen string, items []scene.Item
 // with its transition from prev. Dynamic items are rendered again for every
 // second and uploaded when they changed; lead is the measured upload time.
 func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members []*member, lead *time.Duration) error {
+	// a random transition is picked anew on every pass, the same for all
+	// displays of a group
+	item = item.WithEffect(rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	start := time.Now()
 	var end time.Time
 	shown := map[*member]uint32{} // CRC of what this item put on the display

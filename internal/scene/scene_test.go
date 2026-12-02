@@ -1,9 +1,11 @@
 package scene
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"testing"
 	"time"
 
@@ -155,5 +157,31 @@ func TestTransitionItems(t *testing.T) {
 		{"type":"transition","effect":"fade"},{"type":"transition","effect":"fade"}]}`))
 	if _, err := Resolve(bad, func(string) *Scene { return nil }); err == nil {
 		t.Error("two transitions in a row accepted")
+	}
+}
+
+func TestRandomTransitionStable(t *testing.T) {
+	s, _ := Parse([]byte(`{"v":1,"items":[
+		{"type":"image","url":"still.png","duration":"5s"},
+		{"type":"transition","effect":"random"},
+		{"type":"image","url":"anim.gif","duration":"5s"}]}`))
+	items, err := Resolve(s, func(string) *Scene { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := Target{Width: 16, Height: 16}
+	a, err := CompileStored(context.Background(), items, target, fetch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := CompileStored(context.Background(), items, target, fetch)
+	if !bytes.Equal(a.Items[1].Data, b.Items[1].Data) {
+		t.Error("a stored scene with a random transition compiles differently each time")
+	}
+	if got := items[1].WithEffect(rand.New(rand.NewPCG(1, 1))).Transition.Effect; got == "random" {
+		t.Error("WithEffect did not resolve the effect")
+	}
+	if items[1].Transition.Effect != "random" {
+		t.Error("WithEffect changed the original item")
 	}
 }

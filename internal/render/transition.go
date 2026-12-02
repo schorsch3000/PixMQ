@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
+	"math/rand/v2"
 	"time"
 )
 
@@ -17,6 +18,32 @@ var Effects = []string{
 	"wipe-left", "wipe-right", "wipe-up", "wipe-down",
 	"wipe-up-left", "wipe-up-right", "wipe-down-left", "wipe-down-right",
 	"zigzag-left", "zigzag-right", "zigzag-up", "zigzag-down",
+}
+
+// Random effects: a random effect of one kind, or of any kind. "random"
+// first picks the kind (fade, slide, wipe, zigzag: a quarter each), then the
+// direction, so fade is as likely as all slides together.
+var randomKinds = map[string][]string{
+	"slide-random":  {"slide-left", "slide-right", "slide-up", "slide-down"},
+	"wipe-random":   {"wipe-left", "wipe-right", "wipe-up", "wipe-down", "wipe-up-left", "wipe-up-right", "wipe-down-left", "wipe-down-right"},
+	"zigzag-random": {"zigzag-left", "zigzag-right", "zigzag-up", "zigzag-down"},
+}
+
+var randomOrder = []string{"fade", "slide-random", "wipe-random", "zigzag-random"}
+
+// RandomEffects lists the effects PickEffect resolves.
+var RandomEffects = []string{"random", "slide-random", "wipe-random", "zigzag-random"}
+
+// PickEffect resolves a random effect with r; other effects are returned
+// as they are.
+func PickEffect(effect string, r *rand.Rand) string {
+	if effect == "random" {
+		effect = randomOrder[r.IntN(len(randomOrder))]
+	}
+	if choices, ok := randomKinds[effect]; ok {
+		return choices[r.IntN(len(choices))]
+	}
+	return effect
 }
 
 // wipes maps a wipe effect to the position of a pixel along the direction
@@ -60,6 +87,9 @@ func zigzag(t, a int) int {
 func Transition(a, b *image.RGBA, effect string, d time.Duration) ([]Frame, error) {
 	if a.Bounds() != b.Bounds() {
 		return nil, fmt.Errorf("transition between %v and %v", a.Bounds(), b.Bounds())
+	}
+	if _, random := randomKinds[effect]; random || effect == "random" {
+		effect = PickEffect(effect, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	}
 	n := max(int(d/TransitionFrameTime), 1)
 	w, h := a.Bounds().Dx(), a.Bounds().Dy()

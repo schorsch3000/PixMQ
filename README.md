@@ -237,6 +237,10 @@ the operation draws, e.g. the letters of a text:
 {"op": "text", "text": "HELLO", "rect": [0, 12, 32, 7], "align": "center", "gradient": ["red", "yellow", "green"]}
 ```
 
+Every operation can take a `transition` (`{"effect": "fade", "duration":
+"500ms"}`, all effects of scenes including the random ones): the change of
+the request is shown with that effect from the picture before.
+
 Every operation takes `alpha` (0 to 1). Colours: `#rgb`, `#rrggbb`,
 `#rrggbbaa` or `black`, `white`, `red`, `green`, `blue`, `yellow`, `cyan`,
 `magenta`, `orange`, `purple`, `gray`.

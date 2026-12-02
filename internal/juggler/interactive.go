@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"hash/crc32"
+	"math/rand/v2"
 	"strings"
 	"time"
 
@@ -142,6 +143,18 @@ func (j *Juggler) applyInteractive(p *player, groupType string, ready []*member,
 		}
 	}
 	log := layerLog{V: 1, Width: width, Height: height, Ops: saved.Ops}
+	// a transition shows the change from the picture before the operations
+	var transition *canvas.Transition
+	var before *render.Media
+	for _, op := range ops {
+		if op.Transition != nil {
+			transition = op.Transition
+		}
+	}
+	if transition != nil {
+		before = c.Compose()
+	}
+
 	var results []drawResult
 	for _, op := range ops {
 		res := drawResult{V: 1, ID: op.ID, OK: true}
@@ -175,6 +188,14 @@ func (j *Juggler) applyInteractive(p *player, groupType string, ready []*member,
 	state.Layers = c.Layers()
 
 	composed := c.Compose()
+	var lead *render.Media // the transition, shown before the new picture
+	var leadTime time.Duration
+	if transition != nil {
+		var err error
+		if lead, leadTime, err = transitionMedia(before, composed, *transition); err != nil {
+			warning = "shown without transition: " + err.Error() // the operations themselves ran
+		}
+	}
 	uploads := make(map[*member]upload)
 	for _, m := range ready {
 		u, err := frameFor(composed, m, groupType)
@@ -202,10 +223,31 @@ func (j *Juggler) applyInteractive(p *player, groupType string, ready []*member,
 			targets = append(targets, m)
 		}
 		start := time.Now()
-		err := uploadTogether(targets, func(m *member) error {
-			u := uploads[m]
-			return m.d.Upload(ctx, u.kind, u.data, idm.IndexShowNow, 0)
-		})
+		var err error
+		if lead != nil {
+			leads := map[*member]upload{}
+			for _, m := range targets {
+				if leads[m], err = frameFor(lead, m, groupType); err != nil {
+					state.Error = err.Error()
+					j.publishState(p, state)
+					return nil
+				}
+			}
+			err = uploadTogether(targets, func(m *member) error {
+				u := leads[m]
+				return m.d.Upload(ctx, u.kind, u.data, idm.IndexShowNow, 0)
+			})
+			if err == nil {
+				// an upload stops a playing GIF: let the transition finish
+				sleep(ctx, leadTime)
+			}
+		}
+		if err == nil {
+			err = uploadTogether(targets, func(m *member) error {
+				u := uploads[m]
+				return m.d.Upload(ctx, u.kind, u.data, idm.IndexShowNow, 0)
+			})
+		}
 		if err != nil {
 			state.Error = err.Error()
 			j.publishState(p, state)
@@ -243,4 +285,28 @@ func frameFor(composed *render.Media, m *member, groupType string) (upload, erro
 	}
 	u, err := scene.EncodeLimited(render.Gamma(media, t.Gamma), t)
 	return upload{kind: u.Type, data: u.Data}, err
+}
+
+// transitionMedia renders the transition between two compositions, ending
+// on the new picture (held, so the GIF does not loop back meanwhile). It
+// returns the media and how long the transition plays.
+func transitionMedia(before, after *render.Media, tr canvas.Transition) (*render.Media, time.Duration, error) {
+	length := scene.DefaultTransition
+	if tr.Duration != "" {
+		var err error
+		if length, err = time.ParseDuration(tr.Duration); err != nil {
+			return nil, 0, fmt.Errorf("transition: %w", err)
+		}
+	}
+	effect := render.PickEffect(tr.Effect, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
+	from := before.Frames[len(before.Frames)-1].Image
+	to := after.Frames[0].Image
+	frames, err := render.Transition(from, to, effect, length)
+	if err != nil {
+		return nil, 0, err
+	}
+	m := &render.Media{Frames: frames}
+	shown := m.Duration()
+	m.Frames = append(m.Frames, render.Frame{Image: to, Delay: 10 * time.Second})
+	return m, shown, nil
 }

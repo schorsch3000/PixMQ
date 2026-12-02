@@ -49,6 +49,17 @@ type Op struct {
 	Gradient  []string `json:"gradient,omitempty"`
 	Direction string   `json:"direction,omitempty"` // horizontal (default), vertical, diagonal, diagonal-up
 	Pattern   string   `json:"pattern,omitempty"`
+
+	// Transition shows the change of this operation with an effect from
+	// the previous picture (interactive mode).
+	Transition *Transition `json:"transition,omitempty"`
+}
+
+// Transition is how a change appears: an effect (render.Effects,
+// render.RandomEffects) and its length, default 500ms.
+type Transition struct {
+	Effect   string `json:"effect"`
+	Duration string `json:"duration,omitempty"`
 }
 
 // ParseOps reads one operation or an array of them.

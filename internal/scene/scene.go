@@ -49,10 +49,7 @@ type Item struct {
 }
 
 // Transition is how an item appears: an effect from the previous item.
-type Transition struct {
-	Effect   string `json:"effect"`
-	Duration string `json:"duration,omitempty"` // default 500ms
-}
+type Transition = canvas.Transition
 
 // DefaultTransition is the length of a transition without a duration.
 const DefaultTransition = 500 * time.Millisecond

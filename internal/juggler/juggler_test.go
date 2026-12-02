@@ -583,3 +583,37 @@ func TestSlowUploadWarningAndLimit(t *testing.T) {
 	e.b.Publish("pixmq/screen/"+d2+"/draw", false, []byte(`{"id":"big","op":"image","url":"big.gif"}`))
 	e.waitFor("a warning in the result", func() bool { return e.result(`"id":"big","ok":true,"warning":"the upload of`) })
 }
+
+func TestInteractiveTransition(t *testing.T) {
+	e := start(t)
+	e.config("config/screen/"+d1, `{"v":1,"mode":"interactive"}`)
+	e.waitFor("interactive", func() bool { return e.state(d1)["mode"] == "interactive" })
+	d := e.displays[d1]
+	e.b.Publish("pixmq/screen/"+d1+"/draw", false, []byte(`{"id":"red","op":"fill","color":"red"}`))
+	e.waitFor("red", func() bool { return e.result(`"id":"red","ok":true`) })
+	e.waitFor("red shown", func() bool {
+		u, ok := d.Slots()[idm.IndexShowNow]
+		return ok && u.Type == idm.TypeImage
+	})
+	before := len(d.Uploads())
+
+	start := time.Now()
+	e.b.Publish("pixmq/screen/"+d1+"/draw", false, []byte(`{"id":"blue","op":"fill","color":"blue","transition":{"effect":"random","duration":"300ms"}}`))
+	e.waitFor("the transition and the picture", func() bool { return len(d.Uploads()) >= before+2 })
+	ups := d.Uploads()[before:]
+	if ups[0].Type != idm.TypeGIF || ups[1].Type != idm.TypeImage {
+		t.Fatalf("uploads of types %d, %d; want the transition GIF, then the picture", ups[0].Type, ups[1].Type)
+	}
+	if gap := ups[1].At.Sub(ups[0].At); gap < 300*time.Millisecond {
+		t.Errorf("the picture came %v after the transition, before it finished", gap)
+	}
+	if got := colorOf(t, ups[1], 5, 5); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("final picture %v, want blue", got)
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Error("too slow")
+	}
+
+	e.b.Publish("pixmq/screen/"+d1+"/draw", false, []byte(`{"id":"odd","op":"fill","color":"red","transition":{"effect":"spin"}}`))
+	e.waitFor("a warning", func() bool { return e.result(`"id":"odd","ok":true,"warning":"shown without transition`) })
+}

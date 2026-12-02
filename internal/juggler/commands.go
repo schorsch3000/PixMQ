@@ -29,19 +29,21 @@ func (j *Juggler) onCommand(topic string, payload []byte) {
 	rest := strings.TrimPrefix(topic, j.topic("screen")+"/")
 	screen, command, _ := strings.Cut(rest, "/cmd/")
 	value := strings.Trim(strings.TrimSpace(string(payload)), `"`)
+	j.publishResult(screen, j.command(screen, command, value))
+}
 
+// command runs a screen command (MQTT or HTTP).
+func (j *Juggler) command(screen, command, value string) drawResult {
 	changes, err := commandChanges(command, value)
 	if err != nil {
-		j.publishResult(screen, drawResult{V: 1, Error: err.Error()})
-		return
+		return drawResult{V: 1, Error: err.Error()}
 	}
 	if command == "scene" {
 		j.mu.Lock()
 		_, known := j.scenes[value]
 		j.mu.Unlock()
 		if !known {
-			j.publishResult(screen, drawResult{V: 1, Error: fmt.Sprintf("unknown scene %q", value)})
-			return
+			return drawResult{V: 1, Error: fmt.Sprintf("unknown scene %q", value)}
 		}
 	}
 
@@ -55,7 +57,7 @@ func (j *Juggler) onCommand(topic string, payload []byte) {
 	}
 	j.mu.Unlock()
 	j.publish(j.topic("config", "screen", screen), true, doc)
-	j.publishResult(screen, drawResult{V: 1, OK: true})
+	return drawResult{V: 1, OK: true}
 }
 
 // commandChanges turns a command into the screen config fields it sets.

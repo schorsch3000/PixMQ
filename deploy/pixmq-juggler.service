@@ -6,6 +6,8 @@ Wants=network-online.target
 
 [Service]
 DynamicUser=yes
+StateDirectory=pixmq
+Environment=PIXMQ_DATA=/var/lib/pixmq
 EnvironmentFile=/etc/pixmq/pixmq.env
 ExecStart=/usr/local/bin/pixmq-juggler
 Restart=always

@@ -4,6 +4,7 @@ package asset
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,6 +28,9 @@ type Fetcher struct {
 	// AllowFiles enables file URLs. Off by default: anyone who may write
 	// the config could otherwise make the Juggler read local files.
 	AllowFiles bool
+
+	// Store resolves "asset:<id>" URLs of uploaded images; nil: none.
+	Store *Store
 
 	client *http.Client
 
@@ -53,6 +57,12 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string) ([]byte, error) {
 	u, err := url.Parse(rawURL)
 	if err != nil {
 		return nil, err
+	}
+	if u.Scheme == Scheme {
+		if f.Store == nil {
+			return nil, errors.New("no asset store (data directory) configured")
+		}
+		return f.Store.Get(u.Opaque)
 	}
 	if u.Scheme == "file" {
 		if !f.AllowFiles {

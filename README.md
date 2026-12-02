@@ -239,6 +239,36 @@ Every operation takes `alpha` (0 to 1). Colours: `#rgb`, `#rrggbb`,
 `#rrggbbaa` or `black`, `white`, `red`, `green`, `blue`, `yellow`, `cyan`,
 `magenta`, `orange`, `purple`, `gray`.
 
+## HTTP API
+
+The Juggler can also be used over HTTP (`-http :8080`, `PIXMQ_HTTP`; on by
+default in the Docker image). It does what the MQTT topics do, and takes
+images as the request body, so you need no web server for your pictures.
+Uploads are kept in the data directory (`-data`, `PIXMQ_DATA`; `/data` in
+the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
+`PIXMQ_HTTP_TOKEN` every request needs `Authorization: Bearer <token>`.
+
+| Request | |
+|---|---|
+| `GET /api/v1/config/{kind}` | all documents of a kind: `device`, `scene`, `group`, `screen` |
+| `GET`, `PUT`, `DELETE /api/v1/config/{kind}/{id}` | one config document; `PUT` checks it and publishes it to MQTT |
+| `GET /api/v1/devices` | the displays with relay status, info and size |
+| `GET /api/v1/screens`, `GET /api/v1/screens/{id}` | screen states |
+| `POST /api/v1/screens/{id}/cmd/{command}` | a command, the value as body |
+| `POST /api/v1/screens/{id}/draw` | draw operations (JSON), or an image (`Content-Type: image/...`) with the query parameters `layer`, `rect=x,y,w,h`, `fit`, `alpha`; answers with the results |
+| `POST /api/v1/assets` | upload an image (PNG, JPEG, GIF); answers with its `id` and a `url` (`asset:<id>`) to use in scenes and draw operations |
+| `GET /api/v1/assets`, `GET`, `DELETE /api/v1/assets/{id}` | uploaded images |
+
+```sh
+J=http://pi:8080/api/v1
+url=$(curl -s --data-binary @cat.gif -H 'Content-Type: image/gif' $J/assets | jq -r .url)
+curl -X PUT $J/config/scene/cat -d '{"v":1,"items":[{"type":"animation","url":"'$url'","loops":3}]}'
+curl -X POST $J/screens/idm-d2206f/cmd/scene -d cat
+# interactive: show a picture right away
+curl -X POST $J/screens/idm-d2206f/cmd/mode -d interactive
+curl --data-binary @photo.jpg -H 'Content-Type: image/jpeg' "$J/screens/idm-d2206f/draw?layer=photo&fit=cover"
+```
+
 ## Home Assistant
 
 With discovery enabled every display and every group appears as a device

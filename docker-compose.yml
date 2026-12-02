@@ -37,8 +37,11 @@ services:
       PIXMQ_BROKER: ${PIXMQ_BROKER:-tcp://mosquitto:1883}
     # local pictures for scenes: url "file:///assets/sun.png"
     command: ["-allow-file-urls"]
+    ports:
+      - "8080:8080" # HTTP API (set PIXMQ_HTTP_TOKEN in .env to protect it)
     volumes:
       - ./assets:/assets:ro
+      - juggler-data:/data # uploaded images
 
   mosquitto:
     image: eclipse-mosquitto:2
@@ -52,3 +55,4 @@ services:
 
 volumes:
   mosquitto-data:
+  juggler-data:

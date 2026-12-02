@@ -23,6 +23,9 @@ func main() {
 	flag.StringVar(&cfg.Prefix, "prefix", env("PIXMQ_PREFIX", "pixmq"), "topic prefix")
 	flag.BoolVar(&cfg.AllowFileURLs, "allow-file-urls", false, "allow file:// URLs for assets")
 	flag.StringVar(&cfg.HAPrefix, "ha-prefix", env("PIXMQ_HA_PREFIX", "homeassistant"), "Home Assistant discovery prefix, empty to disable discovery")
+	flag.StringVar(&cfg.HTTP, "http", env("PIXMQ_HTTP", ""), "listen address of the HTTP API, e.g. :8080; empty: no API")
+	flag.StringVar(&cfg.HTTPToken, "http-token", env("PIXMQ_HTTP_TOKEN", ""), "if set, the HTTP API requires \"Authorization: Bearer <token>\"")
+	flag.StringVar(&cfg.DataDir, "data", env("PIXMQ_DATA", ""), "data directory for uploaded images; empty: no uploads")
 	debug := flag.Bool("debug", false, "debug logging")
 	flag.Parse()
 

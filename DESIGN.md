@@ -260,9 +260,11 @@ device with a `light` (power, brightness), a `select` for the mode and a
 ## Assets
 
 Referenced by URL, never stored as bytes in MQTT. The Juggler fetches,
-decodes, resizes and caches them (key: URL + target size + ETag or
-Last-Modified). Schemes: `http`, `https`, maybe `file`. Open: a small upload
-endpoint in the Juggler for users who have nowhere to host images.
+decodes, resizes and caches them. Schemes: `http`, `https`, `file` (with
+`-allow-file-urls`), and `asset:<id>` for images uploaded through the
+Juggler's HTTP API: they are kept in its data directory, named by their
+content hash. The HTTP API mirrors the MQTT topics (configs, commands,
+draw operations, states) for clients that prefer HTTP; see README.md.
 
 ## Scenes
 

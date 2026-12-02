@@ -9,8 +9,11 @@ package juggler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -52,6 +55,10 @@ type Config struct {
 
 	AllowFileURLs bool   // assets may be file:// URLs
 	HAPrefix      string // Home Assistant discovery prefix, empty: no discovery
+
+	HTTP      string // listen address of the HTTP API, e.g. ":8080"; empty: no API
+	HTTPToken string // if set, the API requires "Authorization: Bearer <token>"
+	DataDir   string // uploaded images; empty: no uploads
 }
 
 // Juggler is the running Juggler.
@@ -60,6 +67,7 @@ type Juggler struct {
 	log    *slog.Logger
 	broker Broker
 	bus    *device.Bus
+	assets *asset.Fetcher
 	fetch  scene.Fetch // assets by URL
 
 	mu            sync.Mutex
@@ -79,6 +87,11 @@ type Juggler struct {
 	slotPublish map[string]bool         // by device ID: a publish is pending
 	layerLogs   map[string]layerLog     // by screen ID
 
+	states     map[string]screenState                // by screen ID, as published
+	configDocs map[string]map[string]json.RawMessage // kind -> ID -> document
+	waiters    map[string]chan drawResult            // "screen/op ID" -> HTTP request waiting for the result
+	uploads    *asset.Store                          // uploaded images, nil without a data directory
+
 	discoveryWake chan struct{}
 	discovery     map[string]bool // published discovery topics
 }
@@ -90,6 +103,7 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 	return &Juggler{
 		cfg:           cfg,
 		log:           log,
+		assets:        assets,
 		fetch:         assets.Get,
 		deviceConfigs: map[string]map[string]any{},
 		panelSizes:    map[string]int{},
@@ -106,13 +120,33 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 		snapshots:     map[string]slotSnapshot{},
 		slotPublish:   map[string]bool{},
 		layerLogs:     map[string]layerLog{},
+		states:        map[string]screenState{},
+		configDocs:    map[string]map[string]json.RawMessage{},
+		waiters:       map[string]chan drawResult{},
 	}
 }
 
 // Run connects to the broker and runs until stop is closed.
 func (j *Juggler) Run(stop <-chan struct{}) error {
+	if j.cfg.DataDir != "" {
+		store, err := asset.NewStore(filepath.Join(j.cfg.DataDir, "assets"))
+		if err != nil {
+			return fmt.Errorf("data directory: %w", err)
+		}
+		j.uploads, j.assets.Store = store, store
+	}
 	client := mqtt.NewClient(j.mqttOptions())
 	j.attach(pahoBroker{c: client, log: j.log})
+	if j.cfg.HTTP != "" {
+		srv := &http.Server{Addr: j.cfg.HTTP, Handler: j.httpHandler(), ReadHeaderTimeout: 10 * time.Second}
+		go func() {
+			j.log.Info("HTTP API", "address", j.cfg.HTTP)
+			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				j.log.Error("HTTP API", "err", err)
+			}
+		}()
+		defer srv.Close()
+	}
 
 	// the client keeps retrying until the broker is there; stop must still
 	// work meanwhile
@@ -254,6 +288,7 @@ func (j *Juggler) publish(topic string, retained bool, payload any) {
 
 func (j *Juggler) onDeviceConfig(topic string, payload []byte) {
 	id := strings.TrimPrefix(topic, j.topic("config", "device")+"/")
+	j.rememberConfig("device", id, payload)
 	var cfg map[string]any
 	if len(payload) > 0 {
 		if err := json.Unmarshal(payload, &cfg); err != nil {

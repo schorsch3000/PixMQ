@@ -88,6 +88,7 @@ type slotState struct {
 
 func (j *Juggler) onSceneConfig(topic string, payload []byte) {
 	id := strings.TrimPrefix(topic, j.topic("config", "scene")+"/")
+	j.rememberConfig("scene", id, payload)
 	var sc *scene.Scene
 	if len(payload) > 0 {
 		var err error
@@ -108,6 +109,7 @@ func (j *Juggler) onSceneConfig(topic string, payload []byte) {
 
 func (j *Juggler) onScreenConfig(topic string, payload []byte) {
 	id := strings.TrimPrefix(topic, j.topic("config", "screen")+"/")
+	j.rememberConfig("screen", id, payload)
 	var cfg screenConfig
 	var doc map[string]any
 	if len(payload) > 0 {
@@ -121,6 +123,7 @@ func (j *Juggler) onScreenConfig(topic string, payload []byte) {
 	if len(payload) == 0 {
 		if _, known := j.screens[id]; known {
 			j.broker.Send(j.topic("screen", id, "state"), true, nil) // no state without config
+			delete(j.states, id)
 		}
 		delete(j.screens, id)
 		delete(j.screenDocs, id)
@@ -135,6 +138,7 @@ func (j *Juggler) onScreenConfig(topic string, payload []byte) {
 
 func (j *Juggler) onGroupConfig(topic string, payload []byte) {
 	id := strings.TrimPrefix(topic, j.topic("config", "group")+"/")
+	j.rememberConfig("group", id, payload)
 	var cfg groupConfig
 	if len(payload) > 0 {
 		if err := json.Unmarshal(payload, &cfg); err != nil {
@@ -529,6 +533,9 @@ func (j *Juggler) publishState(p *player, s screenState) {
 	if !reflect.DeepEqual(s, p.state) || s.Since.IsZero() {
 		s.Since = time.Now().UTC()
 		p.state = s
+		j.mu.Lock()
+		j.states[p.screen] = s
+		j.mu.Unlock()
 		j.publish(j.topic("screen", p.screen, "state"), true, s)
 	}
 }

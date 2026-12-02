@@ -14,6 +14,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+RUN mkdir /data
 RUN GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} CGO_ENABLED=0 \
     go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/ ./cmd/pixmq-relay ./cmd/pixmq-juggler
 
@@ -27,5 +28,9 @@ ENTRYPOINT ["/pixmq-relay"]
 FROM scratch AS juggler
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/pixmq-juggler /pixmq-juggler
+# uploaded images; a volume mounted here takes over the owner
+COPY --from=build --chown=65534:65534 /data /data
+ENV PIXMQ_DATA=/data PIXMQ_HTTP=:8080
+EXPOSE 8080
 USER 65534:65534
 ENTRYPOINT ["/pixmq-juggler"]

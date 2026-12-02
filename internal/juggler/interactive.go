@@ -37,6 +37,12 @@ func (j *Juggler) onDraw(topic string, payload []byte) {
 		j.publishResult(screen, drawResult{V: 1, Error: "invalid draw operation: " + err.Error()})
 		return
 	}
+	j.draw(screen, ops)
+}
+
+// draw queues operations for a screen (MQTT or HTTP); the results come
+// through publishResult.
+func (j *Juggler) draw(screen string, ops []canvas.Op) {
 	j.mu.Lock()
 	interactive := j.screens[screen].Mode == "interactive"
 	var dropped []canvas.Op
@@ -62,6 +68,16 @@ func (j *Juggler) onDraw(topic string, payload []byte) {
 
 func (j *Juggler) publishResult(screen string, r drawResult) {
 	j.publish(j.topic("screen", screen, "result"), false, r)
+	if r.ID == "" {
+		return
+	}
+	j.mu.Lock()
+	ch := j.waiters[screen+"/"+r.ID]
+	delete(j.waiters, screen+"/"+r.ID)
+	j.mu.Unlock()
+	if ch != nil {
+		ch <- r // buffered
+	}
 }
 
 // applyInteractive runs the queued draw operations and shows the composed

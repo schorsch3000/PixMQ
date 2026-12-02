@@ -334,7 +334,7 @@ func (d *Device) Slot(index byte) (Slot, bool) {
 func (d *Device) Command(ctx context.Context, msg []byte) error {
 	d.op.Lock()
 	defer d.op.Unlock()
-	n, err := d.exchange(ctx, msg, func(n []byte) bool { _, ok := idm.ParseAck(msg, n); return ok })
+	n, err := d.exchangeRetry(ctx, msg, func(n []byte) bool { _, ok := idm.ParseAck(msg, n); return ok })
 	if err != nil {
 		return err
 	}
@@ -349,7 +349,7 @@ func (d *Device) Command(ctx context.Context, msg []byte) error {
 func (d *Device) SetTime(ctx context.Context, t time.Time) (idm.DeviceInfo, error) {
 	d.op.Lock()
 	defer d.op.Unlock()
-	n, err := d.exchange(ctx, idm.SetTime(t), func(n []byte) bool { _, ok := idm.ParseDeviceInfo(n); return ok })
+	n, err := d.exchangeRetry(ctx, idm.SetTime(t), func(n []byte) bool { _, ok := idm.ParseDeviceInfo(n); return ok })
 	if err != nil {
 		return idm.DeviceInfo{}, err
 	}
@@ -414,6 +414,18 @@ func (d *Device) upload(ctx context.Context, kind byte, data []byte, index byte,
 		}
 	}
 	return errors.New("all chunks sent, but the display did not report finished")
+}
+
+// exchangeRetry is exchange, sent once more if the display did not answer.
+// Commands are idempotent; a reply seemed to get lost right after a
+// connect once (16184c2).
+func (d *Device) exchangeRetry(ctx context.Context, msg []byte, match func([]byte) bool) ([]byte, error) {
+	n, err := d.exchange(ctx, msg, match)
+	if errors.Is(err, ErrTimeout) {
+		d.bus.log.Warn("no answer, sending again", "device", d.ID, "message", fmt.Sprintf("% x", msg[:min(len(msg), 4)]))
+		n, err = d.exchange(ctx, msg, match)
+	}
+	return n, err
 }
 
 // exchange sends one message and waits for the first reply that match

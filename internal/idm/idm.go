@@ -174,7 +174,7 @@ func screenSize(screenType byte) int {
 
 // ParseDeviceInfo interprets "09 00 01 80 <major> <minor> <?> <type> <password>".
 func ParseDeviceInfo(n []byte) (DeviceInfo, bool) {
-	if len(n) < 9 || n[0] != 9 || n[2] != 0x01 || n[3] != 0x80 {
+	if len(n) != 9 || n[0] != 9 || n[1] != 0 || n[2] != 0x01 || n[3] != 0x80 {
 		return DeviceInfo{}, false
 	}
 	info := DeviceInfo{

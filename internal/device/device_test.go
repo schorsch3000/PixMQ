@@ -229,3 +229,22 @@ func TestRestoreSlots(t *testing.T) {
 		t.Errorf("slots %+v", slots)
 	}
 }
+
+func TestCommandRetriedOnce(t *testing.T) {
+	bus, disp := setup(t)
+	d := bus.Device(testID)
+	disp.Connect()
+	waitFor(t, "connected", d.Connected)
+
+	var sent atomic.Int32
+	disp.OnMessage(func([]byte) bool { return sent.Add(1) == 1 }) // the first reply gets lost
+	if err := d.Command(context.Background(), idm.Brightness(50)); err != nil {
+		t.Fatalf("command: %v", err)
+	}
+	if n := sent.Load(); n != 2 {
+		t.Errorf("sent %d times, want 2", n)
+	}
+	if got := disp.Brightness(); got != 50 {
+		t.Errorf("brightness %d", got)
+	}
+}

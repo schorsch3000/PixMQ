@@ -154,3 +154,52 @@ func TestTiled(t *testing.T) {
 		t.Errorf("right display %v, want blue", got)
 	}
 }
+
+func TestTransitions(t *testing.T) {
+	solid := func(c color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+		for i := 0; i < len(img.Pix); i += 4 {
+			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = c.R, c.G, c.B, c.A
+		}
+		return img
+	}
+	red, blue := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}
+	a, b := solid(red), solid(blue)
+
+	for _, effect := range Effects {
+		frames, err := Transition(a, b, effect, 300*time.Millisecond)
+		if err != nil {
+			t.Fatalf("%s: %v", effect, err)
+		}
+		if len(frames) != 6 {
+			t.Errorf("%s: %d frames, want 6", effect, len(frames))
+		}
+	}
+
+	// slide-left, halfway (frame 3 of 5: progress 0.5): left half still a,
+	// right half b
+	frames, _ := Transition(a, b, "slide-left", 250*time.Millisecond)
+	mid := frames[2].Image
+	if got := mid.RGBAAt(0, 4); got != red {
+		t.Errorf("slide-left: left %v, want red", got)
+	}
+	if got := mid.RGBAAt(7, 4); got != blue {
+		t.Errorf("slide-left: right %v, want blue", got)
+	}
+	// wipe-down: the top is uncovered first
+	frames, _ = Transition(a, b, "wipe-down", 250*time.Millisecond)
+	if got := frames[0].Image.RGBAAt(4, 0); got != blue {
+		t.Errorf("wipe-down: top %v, want blue", got)
+	}
+	if got := frames[0].Image.RGBAAt(4, 7); got != red {
+		t.Errorf("wipe-down: bottom %v, want red", got)
+	}
+	// fade: halfway is the mix
+	frames, _ = Transition(a, b, "fade", 50*time.Millisecond)
+	if got := frames[0].Image.RGBAAt(0, 0); got.R < 120 || got.R > 135 || got.B < 120 || got.B > 135 {
+		t.Errorf("fade: %v", got)
+	}
+	if _, err := Transition(a, b, "spin", time.Second); err == nil {
+		t.Error("unknown effect accepted")
+	}
+}

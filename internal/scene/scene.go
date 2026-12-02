@@ -27,7 +27,7 @@ type Scene struct {
 
 // Item is one entry of a scene.
 type Item struct {
-	Type     string `json:"type"`               // image, animation, canvas, scene
+	Type     string `json:"type"`               // image, animation, canvas, scene, transition
 	URL      string `json:"url,omitempty"`      // image, animation
 	Duration string `json:"duration,omitempty"` // e.g. "10s"
 	Loops    int    `json:"loops,omitempty"`    // animation: play this often
@@ -38,7 +38,27 @@ type Item struct {
 	Layers []canvas.Op `json:"layers,omitempty"`
 
 	Ref string `json:"ref,omitempty"` // scene: the ID of the scene to play here
+
+	// transition item: the effect (render.Effects) and its length, e.g.
+	// "500ms"; it leads into the next item (after the last one: into the
+	// first). Resolve moves it into that item's Transition.
+	Effect     string      `json:"effect,omitempty"`
+	Transition *Transition `json:"transition,omitempty"`
 }
+
+// Transition is how an item appears: an effect from the previous item.
+type Transition struct {
+	Effect   string `json:"effect"`
+	Duration string `json:"duration,omitempty"` // default 500ms
+}
+
+// DefaultTransition is the length of a transition without a duration.
+const DefaultTransition = 500 * time.Millisecond
+
+// maxHoldFrames limits how often an animation is repeated after its
+// transition to fill the item's duration (the GIF itself loops, so beyond
+// that the transition plays again).
+const maxHoldFrames = 300
 
 // TimeStep is the resolution of the display time in the slot cycle: the
 // display rounds the display time down to a multiple of 5 s, and skips
@@ -64,9 +84,42 @@ func Parse(data []byte) (*Scene, error) {
 }
 
 // Resolve replaces scene references with the items of the referenced
-// scenes, recursively.
+// scenes, recursively, and attaches transition items to the item they lead
+// into.
 func Resolve(s *Scene, lookup func(id string) *Scene) ([]Item, error) {
-	return resolve(s.Items, lookup, nil)
+	items, err := resolve(s.Items, lookup, nil)
+	if err != nil {
+		return nil, err
+	}
+	var out []Item
+	var pending *Transition
+	for _, item := range items {
+		if item.Type != "transition" {
+			if pending != nil {
+				if item.Transition != nil {
+					return nil, errors.New("two transitions in a row")
+				}
+				item.Transition = pending
+				pending = nil
+			}
+			out = append(out, item)
+			continue
+		}
+		if pending != nil {
+			return nil, errors.New("two transitions in a row")
+		}
+		pending = &Transition{Effect: item.Effect, Duration: item.Duration}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("scene has no items besides transitions")
+	}
+	if pending != nil { // the last item leads into the first one
+		if out[0].Transition != nil {
+			return nil, errors.New("two transitions in a row")
+		}
+		out[0].Transition = pending
+	}
+	return out, nil
 }
 
 func resolve(items []Item, lookup func(string) *Scene, path []string) ([]Item, error) {
@@ -122,6 +175,82 @@ func (item Item) Dynamic() bool {
 // Render renders an item for a display at the given time: the media as it
 // is uploaded, rotated and colour corrected.
 func Render(ctx context.Context, item Item, t Target, fetch Fetch, now time.Time) (*render.Media, error) {
+	media, err := renderCanvas(ctx, item, t, fetch, now)
+	if err != nil {
+		return nil, err
+	}
+	return finish(media, t)
+}
+
+// RenderEntry renders an item as it appears after prev: with its
+// transition, if it has one, followed by the item for its whole duration.
+// It returns the media and the item's duration.
+func RenderEntry(ctx context.Context, prev, item Item, t Target, fetch Fetch, now time.Time) (*render.Media, time.Duration, error) {
+	media, err := renderCanvas(ctx, item, t, fetch, now)
+	if err != nil {
+		return nil, 0, err
+	}
+	duration, err := Duration(item, media)
+	if err != nil {
+		return nil, 0, err
+	}
+	if item.Transition != nil {
+		from, err := renderCanvas(ctx, prev, t, fetch, now)
+		if err != nil {
+			return nil, 0, fmt.Errorf("transition: previous item: %w", err)
+		}
+		if media, err = withTransition(from, media, *item.Transition, duration); err != nil {
+			return nil, 0, err
+		}
+	}
+	media, err = finish(media, t)
+	return media, duration, err
+}
+
+// TransitionLength is how long an item's transition plays, 0 without one.
+func (item Item) TransitionLength() time.Duration {
+	if item.Transition == nil {
+		return 0
+	}
+	if d, err := time.ParseDuration(item.Transition.Duration); err == nil {
+		return d
+	}
+	return DefaultTransition
+}
+
+// withTransition puts the transition frames before the item and holds or
+// repeats the item for the rest of its duration.
+func withTransition(from, to *render.Media, tr Transition, duration time.Duration) (*render.Media, error) {
+	length := DefaultTransition
+	if tr.Duration != "" {
+		var err error
+		if length, err = time.ParseDuration(tr.Duration); err != nil {
+			return nil, fmt.Errorf("transition: %w", err)
+		}
+	}
+	frames, err := render.Transition(from.Frames[len(from.Frames)-1].Image, to.Frames[0].Image, tr.Effect, length)
+	if err != nil {
+		return nil, err
+	}
+	out := &render.Media{Frames: frames}
+	shown := out.Duration()
+	if !to.Animated() {
+		// hold for the whole duration: the next item (or the slot cycle)
+		// takes over before the GIF would loop into the transition again
+		hold := min(max(duration, render.TransitionFrameTime), 655*time.Second) // GIF delay limit
+		out.Frames = append(out.Frames, render.Frame{Image: to.Frames[0].Image, Delay: hold})
+		return out, nil
+	}
+	for shown < duration && len(out.Frames)+len(to.Frames) <= maxHoldFrames || len(out.Frames) == len(frames) {
+		out.Frames = append(out.Frames, to.Frames...)
+		shown += to.Duration()
+	}
+	return out, nil
+}
+
+// renderCanvas renders an item on the target's whole canvas, before
+// cropping, rotation and colour correction.
+func renderCanvas(ctx context.Context, item Item, t Target, fetch Fetch, now time.Time) (*render.Media, error) {
 	var media *render.Media
 	switch item.Type {
 	case "image", "animation":
@@ -150,6 +279,11 @@ func Render(ctx context.Context, item Item, t Target, fetch Fetch, now time.Time
 	default:
 		return nil, fmt.Errorf("unknown item type %q", item.Type)
 	}
+	return media, nil
+}
+
+// finish cuts out the display's part and turns and corrects it.
+func finish(media *render.Media, t Target) (*render.Media, error) {
 	if !t.Crop.Empty() {
 		media = render.Crop(media, t.Crop)
 	}
@@ -222,7 +356,8 @@ func CompileStored(ctx context.Context, items []Item, t Target, fetch Fetch) (*S
 	}
 	out := &Stored{}
 	for i, item := range items {
-		si, err := compileItem(ctx, item, t, fetch)
+		prev := items[(i+len(items)-1)%len(items)]
+		si, err := compileItem(ctx, prev, item, t, fetch)
 		if err != nil {
 			return nil, fmt.Errorf("item %d: %w", i+1, err)
 		}
@@ -231,16 +366,12 @@ func CompileStored(ctx context.Context, items []Item, t Target, fetch Fetch) (*S
 	return out, nil
 }
 
-func compileItem(ctx context.Context, item Item, t Target, fetch Fetch) (StoredItem, error) {
-	media, err := Render(ctx, item, t, fetch, time.Now())
+func compileItem(ctx context.Context, prev, item Item, t Target, fetch Fetch) (StoredItem, error) {
+	media, duration, err := RenderEntry(ctx, prev, item, t, fetch, time.Now())
 	if err != nil {
 		return StoredItem{}, err
 	}
-	duration, err := Duration(item, media)
-	if err != nil {
-		return StoredItem{}, err
-	}
-	if item.Duration == "" && media.Animated() {
+	if item.Duration == "" {
 		// a loop count is rounded up to the display's time step: the
 		// animation keeps looping until the next item starts
 		duration = (duration + TimeStep - 1).Truncate(TimeStep)

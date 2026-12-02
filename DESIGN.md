@@ -2,8 +2,8 @@
 
 Status (2026-12-01): relay and Juggler implemented and tested on hardware:
 stored and live scenes, groups with synchronised start, interactive mode,
-commands, Home Assistant discovery. Not yet: transitions, multi-relay
-arbitration. Usage: [README.md](README.md).
+commands, Home Assistant discovery. Not yet: multi-relay arbitration,
+transitions in interactive mode. Usage: [README.md](README.md).
 Hardware facts this design builds on are in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 PixMQ controls iDotMatrix BLE pixel displays (16x16, 32x32, 64x64) over MQTT.
@@ -299,7 +299,7 @@ The Juggler compiles a scene into one of two playback strategies:
   content, and every duration is a multiple of 5 s (the display rounds
   display times down to 5 s steps, see hardware findings). Each item is
   rendered and uploaded into a slot with its duration as the display time;
-  transitions are baked into the neighbouring GIF or become their own item.
+  a transition is baked into the start of the following item's GIF.
   A loop count becomes a duration (loops x GIF length, rounded up to 5 s;
   the GIF keeps looping until then). The display cycles
   on its own. The screen freezes once during the upload; uploading an

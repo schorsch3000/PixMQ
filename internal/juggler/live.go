@@ -10,6 +10,7 @@ import (
 
 	"github.com/schorsch3000/PixMQ/internal/device"
 	"github.com/schorsch3000/PixMQ/internal/idm"
+	"github.com/schorsch3000/PixMQ/internal/render"
 	"github.com/schorsch3000/PixMQ/internal/scene"
 )
 
@@ -65,8 +66,9 @@ func (j *Juggler) stopLive(p *player) {
 // runLive plays the items in a loop until ctx ends.
 func (j *Juggler) runLive(ctx context.Context, screen string, items []scene.Item, members []*member) {
 	for ctx.Err() == nil {
-		for _, item := range items {
-			if err := j.playLive(ctx, item, members); err != nil && ctx.Err() == nil {
+		for i, item := range items {
+			prev := items[(i+len(items)-1)%len(items)]
+			if err := j.playLive(ctx, prev, item, members); err != nil && ctx.Err() == nil {
 				j.log.Warn("live item failed", "screen", screen, "type", item.Type, "err", err)
 				sleep(ctx, liveErrorPause)
 			}
@@ -77,9 +79,10 @@ func (j *Juggler) runLive(ctx context.Context, screen string, items []scene.Item
 	}
 }
 
-// playLive shows one item with "show now" for its duration. Dynamic items
-// are rendered again every second and uploaded when they changed.
-func (j *Juggler) playLive(ctx context.Context, item scene.Item, members []*member) error {
+// playLive shows one item with "show now" for its duration, the first time
+// with its transition from prev. Dynamic items are rendered again every
+// second and uploaded when they changed.
+func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members []*member) error {
 	start := time.Now()
 	var end time.Time
 	shown := map[*member]uint32{} // CRC of what this item put on the display
@@ -94,16 +97,22 @@ func (j *Juggler) playLive(ctx context.Context, item scene.Item, members []*memb
 			if !item.Dynamic() && !end.IsZero() && showing && current.CRC == shown[m] {
 				continue // unchanged still or animation, nothing to render
 			}
-			media, err := scene.Render(ctx, item, m.target, j.assets.Get, now)
+			if _, entered := shown[m]; entered && now.Before(start.Add(item.TransitionLength())) {
+				continue // let the transition play before updating
+			}
+			var media *render.Media
+			var err error
+			if _, entered := shown[m]; !entered {
+				var d time.Duration
+				media, d, err = scene.RenderEntry(ctx, prev, item, m.target, j.assets.Get, now)
+				if err == nil && end.IsZero() {
+					end = start.Add(d)
+				}
+			} else {
+				media, err = scene.Render(ctx, item, m.target, j.assets.Get, now)
+			}
 			if err != nil {
 				return err
-			}
-			if end.IsZero() {
-				d, err := scene.Duration(item, media)
-				if err != nil {
-					return err
-				}
-				end = start.Add(d)
 			}
 			u, err := scene.Encode(media)
 			if err != nil {

@@ -116,3 +116,42 @@ func TestResolveAndCanvas(t *testing.T) {
 		t.Errorf("clock: got %v, want ErrNotStorable", err)
 	}
 }
+
+func TestTransitionItems(t *testing.T) {
+	s, err := Parse([]byte(`{"v":1,"items":[
+		{"type":"image","url":"still.png","duration":"5s"},
+		{"type":"transition","effect":"slide-left","duration":"300ms"},
+		{"type":"image","url":"still.png","duration":"10s"},
+		{"type":"transition","effect":"fade"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := Resolve(s, func(string) *Scene { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || items[1].Transition == nil || items[1].Transition.Effect != "slide-left" ||
+		items[0].Transition == nil || items[0].Transition.Effect != "fade" {
+		t.Fatalf("transitions not attached: %+v", items)
+	}
+
+	stored, err := CompileStored(context.Background(), items, Target{Width: 32, Height: 32}, fetch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// stills with a transition become GIFs: 6 slide frames + the picture,
+	// the display times stay
+	if got := stored.Items[1]; got.Type != idm.TypeGIF || got.Seconds != 10 {
+		t.Errorf("item 2: type %d, %d s", got.Type, got.Seconds)
+	}
+	media, duration, err := RenderEntry(context.Background(), items[0], items[1], Target{Width: 32, Height: 32}, fetch, time.Now())
+	if err != nil || len(media.Frames) != 7 || duration != 10*time.Second {
+		t.Errorf("entry: %v frames, %v, %v", len(media.Frames), duration, err)
+	}
+
+	bad, _ := Parse([]byte(`{"v":1,"items":[{"type":"image","url":"still.png"},
+		{"type":"transition","effect":"fade"},{"type":"transition","effect":"fade"}]}`))
+	if _, err := Resolve(bad, func(string) *Scene { return nil }); err == nil {
+		t.Error("two transitions in a row accepted")
+	}
+}

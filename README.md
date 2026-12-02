@@ -119,6 +119,14 @@ A playlist, played in a loop.
 | `animation` | GIF, `duration` or `loops` (default 1), `fit` |
 | `canvas` | drawn with the operations of interactive mode (`layers`), `duration` |
 | `scene` | the items of another scene (`ref`) |
+| `transition` | `effect` and `duration` (default 500ms): leads into the next item (after the last item: into the first) |
+
+Transition effects: `fade`, `slide-left`, `slide-right`, `slide-up`,
+`slide-down` (the next picture pushes the current one out), `wipe-left`,
+`wipe-right`, `wipe-up`, `wipe-down` (an edge uncovers the next picture). The
+transition becomes the start of the next item's animation, so it also works
+in stored scenes and does not count as an item; its time is part of the next
+item's duration.
 
 `fit`: `contain` (default, whole picture with black bars), `cover` (fills,
 cropped), `stretch`.

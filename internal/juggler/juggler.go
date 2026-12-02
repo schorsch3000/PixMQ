@@ -26,13 +26,21 @@ import (
 const (
 	qos = 2
 
-	// configSettle is how long to wait for the retained config after
-	// subscribing, before acting on displays: the bootstrap writes to the
-	// device config and must not overwrite a config it has not seen yet.
-	configSettle = time.Second
-
 	bootstrapTimeout = 30 * time.Second
 )
+
+// configSettle is how long to wait for the retained config after
+// subscribing, before acting on displays: the bootstrap writes to the
+// device config and must not overwrite a config it has not seen yet.
+var configSettle = time.Second // shortened by tests
+
+// Broker is the MQTT client as the Juggler needs it.
+type Broker interface {
+	device.Transport // Publish waits until the broker has the message
+	// Send publishes without waiting, keeping the order of messages. It is
+	// safe to call from message handlers.
+	Send(topic string, retained bool, payload []byte)
+}
 
 // Config is the local configuration of the Juggler.
 type Config struct {
@@ -50,9 +58,9 @@ type Config struct {
 type Juggler struct {
 	cfg    Config
 	log    *slog.Logger
-	client mqtt.Client
+	broker Broker
 	bus    *device.Bus
-	assets *asset.Fetcher
+	fetch  scene.Fetch // assets by URL
 
 	mu            sync.Mutex
 	deviceConfigs map[string]map[string]any // by device ID, as received
@@ -78,7 +86,7 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 	return &Juggler{
 		cfg:           cfg,
 		log:           log,
-		assets:        assets,
+		fetch:         assets.Get,
 		deviceConfigs: map[string]map[string]any{},
 		panelSizes:    map[string]int{},
 		scenes:        map[string]*scene.Scene{},
@@ -96,8 +104,32 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 
 // Run connects to the broker and runs until stop is closed.
 func (j *Juggler) Run(stop <-chan struct{}) error {
-	j.client = mqtt.NewClient(j.mqttOptions())
-	j.bus = device.NewBus(device.Paho(j.client, qos), j.cfg.Prefix, j.log)
+	client := mqtt.NewClient(j.mqttOptions())
+	j.attach(pahoBroker{c: client, log: j.log})
+
+	// the client keeps retrying until the broker is there; stop must still
+	// work meanwhile
+	t := client.Connect()
+	select {
+	case <-t.Done():
+		if t.Error() != nil {
+			return fmt.Errorf("connect to broker: %w", t.Error())
+		}
+	case <-stop:
+		client.Disconnect(0)
+		return nil
+	}
+	<-stop
+	j.publish(j.topic("juggler", "status"), true, status{V: 1})
+	client.Disconnect(1000)
+	return nil
+}
+
+// attach sets up the device layer on a broker connection. Call
+// brokerConnected after every (re)connect.
+func (j *Juggler) attach(b Broker) {
+	j.broker = b
+	j.bus = device.NewBus(b, j.cfg.Prefix, j.log)
 	j.bus.OnConnection(func(d *device.Device, connected bool) {
 		if connected {
 			go j.bootstrap(d)
@@ -106,24 +138,53 @@ func (j *Juggler) Run(stop <-chan struct{}) error {
 			j.log.Info("display disconnected", "device", d.ID)
 		}
 	})
-
 	go j.discoveryLoop()
-	// the client keeps retrying until the broker is there; stop must still
-	// work meanwhile
-	t := j.client.Connect()
-	select {
-	case <-t.Done():
-		if t.Error() != nil {
-			return fmt.Errorf("connect to broker: %w", t.Error())
+}
+
+// brokerConnected subscribes to everything the Juggler follows and starts
+// working. It waits, so it must not run in a message handler.
+func (j *Juggler) brokerConnected() {
+	for filter, handler := range map[string]func(string, []byte){
+		j.topic("config", "device", "+"):   j.onDeviceConfig,
+		j.topic("config", "scene", "+"):    j.onSceneConfig,
+		j.topic("config", "screen", "+"):   j.onScreenConfig,
+		j.topic("config", "group", "+"):    j.onGroupConfig,
+		j.topic("screen", "+", "draw"):     j.onDraw,
+		j.topic("screen", "+", "cmd", "+"): j.onCommand,
+	} {
+		if err := j.broker.Subscribe(filter, handler); err != nil {
+			j.log.Error("subscribe", "topic", filter, "err", err)
 		}
-	case <-stop:
-		j.client.Disconnect(0)
-		return nil
 	}
-	<-stop
-	j.publish(j.topic("juggler", "status"), true, status{V: 1})
-	j.client.Disconnect(1000)
-	return nil
+	time.Sleep(configSettle)
+	if err := j.bus.Start(); err != nil {
+		j.log.Error("start device layer", "err", err)
+	}
+	j.publish(j.topic("juggler", "status"), true, status{V: 1, Online: true, Version: j.cfg.Version})
+	j.kickDiscovery()
+}
+
+// pahoBroker adapts a paho client.
+type pahoBroker struct {
+	c   mqtt.Client
+	log *slog.Logger
+}
+
+func (p pahoBroker) Publish(topic string, retained bool, payload []byte) error {
+	return device.Paho(p.c, qos).Publish(topic, retained, payload)
+}
+
+func (p pahoBroker) Subscribe(filter string, handler func(string, []byte)) error {
+	return device.Paho(p.c, qos).Subscribe(filter, handler)
+}
+
+func (p pahoBroker) Send(topic string, retained bool, payload []byte) {
+	t := p.c.Publish(topic, qos, retained, payload)
+	go func() {
+		if t.Wait() && t.Error() != nil {
+			p.log.Warn("publish failed", "topic", topic, "err", t.Error())
+		}
+	}()
 }
 
 func (j *Juggler) mqttOptions() *mqtt.ClientOptions {
@@ -142,26 +203,9 @@ func (j *Juggler) mqttOptions() *mqtt.ClientOptions {
 	opts.SetWill(j.topic("juggler", "status"), string(will), qos, true)
 
 	// paho runs this in its own goroutine, so it may wait for tokens
-	opts.SetOnConnectHandler(func(c mqtt.Client) {
+	opts.SetOnConnectHandler(func(mqtt.Client) {
 		j.log.Info("connected to broker", "broker", j.cfg.Broker)
-		for filter, handler := range map[string]mqtt.MessageHandler{
-			j.topic("config", "device", "+"):   j.onDeviceConfig,
-			j.topic("config", "scene", "+"):    j.onSceneConfig,
-			j.topic("config", "screen", "+"):   j.onScreenConfig,
-			j.topic("config", "group", "+"):    j.onGroupConfig,
-			j.topic("screen", "+", "draw"):     j.onDraw,
-			j.topic("screen", "+", "cmd", "+"): j.onCommand,
-		} {
-			if t := c.Subscribe(filter, qos, handler); t.Wait() && t.Error() != nil {
-				j.log.Error("subscribe", "topic", filter, "err", t.Error())
-			}
-		}
-		time.Sleep(configSettle)
-		if err := j.bus.Start(); err != nil {
-			j.log.Error("start device layer", "err", err)
-		}
-		j.publish(j.topic("juggler", "status"), true, status{V: 1, Online: true, Version: j.cfg.Version})
-		j.kickDiscovery()
+		j.brokerConnected()
 	})
 	opts.SetConnectionLostHandler(func(_ mqtt.Client, err error) {
 		j.log.Warn("lost broker connection", "err", err)
@@ -187,19 +231,14 @@ func (j *Juggler) publish(topic string, retained bool, payload any) {
 		j.log.Error("marshal payload", "topic", topic, "err", err)
 		return
 	}
-	t := j.client.Publish(topic, qos, retained, body)
-	go func() {
-		if t.Wait() && t.Error() != nil {
-			j.log.Warn("publish failed", "topic", topic, "err", t.Error())
-		}
-	}()
+	j.broker.Send(topic, retained, body)
 }
 
-func (j *Juggler) onDeviceConfig(_ mqtt.Client, msg mqtt.Message) {
-	id := strings.TrimPrefix(msg.Topic(), j.topic("config", "device")+"/")
+func (j *Juggler) onDeviceConfig(topic string, payload []byte) {
+	id := strings.TrimPrefix(topic, j.topic("config", "device")+"/")
 	var cfg map[string]any
-	if len(msg.Payload()) > 0 {
-		if err := json.Unmarshal(msg.Payload(), &cfg); err != nil {
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &cfg); err != nil {
 			j.log.Warn("invalid device config", "device", id, "err", err)
 			return
 		}

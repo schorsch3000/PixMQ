@@ -118,12 +118,12 @@ func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members [
 			var err error
 			if _, entered := shown[m]; !entered {
 				var d time.Duration
-				media, d, err = scene.RenderEntry(ctx, prev, item, m.target, j.assets.Get, now)
+				media, d, err = scene.RenderEntry(ctx, prev, item, m.target, j.fetch, now)
 				if err == nil && end.IsZero() {
 					end = start.Add(d)
 				}
 			} else {
-				media, err = scene.Render(ctx, item, m.target, j.assets.Get, now)
+				media, err = scene.Render(ctx, item, m.target, j.fetch, now)
 			}
 			if err != nil {
 				return err

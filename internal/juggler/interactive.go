@@ -6,15 +6,13 @@ import (
 	"strings"
 	"time"
 
-	mqtt "github.com/eclipse/paho.mqtt.golang"
-
 	"github.com/schorsch3000/PixMQ/internal/canvas"
 	"github.com/schorsch3000/PixMQ/internal/idm"
 	"github.com/schorsch3000/PixMQ/internal/render"
 )
 
 // drawSettle collects draw operations that arrive together into one upload.
-const drawSettle = 50 * time.Millisecond
+var drawSettle = 50 * time.Millisecond
 
 // drawResult is pixmq/screen/<id>/result, the answer to a draw operation.
 type drawResult struct {
@@ -32,9 +30,9 @@ func (j *Juggler) mode(screen string) string {
 }
 
 // onDraw queues draw operations for a screen in interactive mode.
-func (j *Juggler) onDraw(_ mqtt.Client, msg mqtt.Message) {
-	screen := strings.TrimSuffix(strings.TrimPrefix(msg.Topic(), j.topic("screen")+"/"), "/draw")
-	ops, err := canvas.ParseOps(msg.Payload())
+func (j *Juggler) onDraw(topic string, payload []byte) {
+	screen := strings.TrimSuffix(strings.TrimPrefix(topic, j.topic("screen")+"/"), "/draw")
+	ops, err := canvas.ParseOps(payload)
 	if err != nil {
 		j.publishResult(screen, drawResult{V: 1, Error: "invalid draw operation: " + err.Error()})
 		return
@@ -97,7 +95,7 @@ func (j *Juggler) applyInteractive(p *player, groupType string, ready []*member,
 			continue
 		}
 		res := drawResult{V: 1, ID: op.ID, OK: true}
-		if err := c.Apply(ctx, op, j.assets.Get); err != nil {
+		if err := c.Apply(ctx, op, canvas.Fetch(j.fetch)); err != nil {
 			res.OK, res.Error = false, err.Error()
 		}
 		j.publishResult(p.screen, res)

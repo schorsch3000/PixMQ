@@ -13,17 +13,17 @@ import (
 	"sync"
 	"time"
 
-	mqtt "github.com/eclipse/paho.mqtt.golang"
-
 	"github.com/schorsch3000/PixMQ/internal/device"
 	"github.com/schorsch3000/PixMQ/internal/idm"
 	"github.com/schorsch3000/PixMQ/internal/render"
 	"github.com/schorsch3000/PixMQ/internal/scene"
 )
 
-const (
-	applyTimeout = 10 * time.Minute
-	retryAfter   = 30 * time.Second
+const applyTimeout = 10 * time.Minute
+
+// Timings, shortened by tests.
+var (
+	retryAfter = 30 * time.Second
 
 	// settle collects config changes published right after each other
 	// (device, scene, screen) into one upload.
@@ -86,12 +86,12 @@ type slotState struct {
 	used  int       // slots 0 to used-1 hold the scene, the others are empty
 }
 
-func (j *Juggler) onSceneConfig(_ mqtt.Client, msg mqtt.Message) {
-	id := strings.TrimPrefix(msg.Topic(), j.topic("config", "scene")+"/")
+func (j *Juggler) onSceneConfig(topic string, payload []byte) {
+	id := strings.TrimPrefix(topic, j.topic("config", "scene")+"/")
 	var sc *scene.Scene
-	if len(msg.Payload()) > 0 {
+	if len(payload) > 0 {
 		var err error
-		if sc, err = scene.Parse(msg.Payload()); err != nil {
+		if sc, err = scene.Parse(payload); err != nil {
 			j.log.Warn("invalid scene", "scene", id, "err", err)
 		}
 	}
@@ -106,21 +106,21 @@ func (j *Juggler) onSceneConfig(_ mqtt.Client, msg mqtt.Message) {
 	j.kickDiscovery()
 }
 
-func (j *Juggler) onScreenConfig(_ mqtt.Client, msg mqtt.Message) {
-	id := strings.TrimPrefix(msg.Topic(), j.topic("config", "screen")+"/")
+func (j *Juggler) onScreenConfig(topic string, payload []byte) {
+	id := strings.TrimPrefix(topic, j.topic("config", "screen")+"/")
 	var cfg screenConfig
 	var doc map[string]any
-	if len(msg.Payload()) > 0 {
-		if err := json.Unmarshal(msg.Payload(), &cfg); err != nil {
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &cfg); err != nil {
 			j.log.Warn("invalid screen config", "screen", id, "err", err)
 			return
 		}
-		json.Unmarshal(msg.Payload(), &doc)
+		json.Unmarshal(payload, &doc)
 	}
 	j.mu.Lock()
-	if len(msg.Payload()) == 0 {
+	if len(payload) == 0 {
 		if _, known := j.screens[id]; known {
-			j.client.Publish(j.topic("screen", id, "state"), qos, true, []byte{}) // no state without config
+			j.broker.Send(j.topic("screen", id, "state"), true, nil) // no state without config
 		}
 		delete(j.screens, id)
 		delete(j.screenDocs, id)
@@ -133,11 +133,11 @@ func (j *Juggler) onScreenConfig(_ mqtt.Client, msg mqtt.Message) {
 	j.kickDiscovery()
 }
 
-func (j *Juggler) onGroupConfig(_ mqtt.Client, msg mqtt.Message) {
-	id := strings.TrimPrefix(msg.Topic(), j.topic("config", "group")+"/")
+func (j *Juggler) onGroupConfig(topic string, payload []byte) {
+	id := strings.TrimPrefix(topic, j.topic("config", "group")+"/")
 	var cfg groupConfig
-	if len(msg.Payload()) > 0 {
-		if err := json.Unmarshal(msg.Payload(), &cfg); err != nil {
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &cfg); err != nil {
 			j.log.Warn("invalid group config", "group", id, "err", err)
 			return
 		}
@@ -147,7 +147,7 @@ func (j *Juggler) onGroupConfig(_ mqtt.Client, msg mqtt.Message) {
 		}
 	}
 	j.mu.Lock()
-	if len(msg.Payload()) == 0 {
+	if len(payload) == 0 {
 		delete(j.groups, id)
 	} else {
 		j.groups[id] = cfg
@@ -335,7 +335,7 @@ func (j *Juggler) apply(p *player) error {
 	ctx, cancel := context.WithTimeout(context.Background(), applyTimeout)
 	defer cancel()
 	for _, m := range ready {
-		stored, err := scene.CompileStored(ctx, items, m.target, j.assets.Get)
+		stored, err := scene.CompileStored(ctx, items, m.target, j.fetch)
 		if errors.Is(err, scene.ErrNotStorable) {
 			keepLive = true
 			state.Playback, state.Items = "live", len(items)

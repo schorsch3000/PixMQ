@@ -9,8 +9,6 @@ import (
 	"strings"
 	"time"
 
-	mqtt "github.com/eclipse/paho.mqtt.golang"
-
 	"github.com/schorsch3000/PixMQ/internal/idm"
 )
 
@@ -27,10 +25,10 @@ type controlState struct {
 // onCommand handles pixmq/screen/<id>/cmd/<command>. Commands change the
 // screen config, so the desired state is kept in MQTT and restored after
 // a display reboot; the config handler then applies it.
-func (j *Juggler) onCommand(_ mqtt.Client, msg mqtt.Message) {
-	rest := strings.TrimPrefix(msg.Topic(), j.topic("screen")+"/")
+func (j *Juggler) onCommand(topic string, payload []byte) {
+	rest := strings.TrimPrefix(topic, j.topic("screen")+"/")
 	screen, command, _ := strings.Cut(rest, "/cmd/")
-	value := strings.Trim(strings.TrimSpace(string(msg.Payload())), `"`)
+	value := strings.Trim(strings.TrimSpace(string(payload)), `"`)
 
 	changes, err := commandChanges(command, value)
 	if err != nil {

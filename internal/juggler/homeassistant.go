@@ -10,7 +10,7 @@ import (
 // Home Assistant device with a light (power, brightness), a scene select
 // and a mode select, all backed by the screen's cmd and state topics.
 
-const discoverySettle = 2 * time.Second
+var discoverySettle = 2 * time.Second // shortened by tests
 
 // kickDiscovery schedules publishing the discovery documents. It never
 // blocks.
@@ -146,7 +146,7 @@ func (j *Juggler) publishDiscovery() {
 	j.mu.Unlock()
 	for topic := range old {
 		if !published[topic] {
-			j.client.Publish(topic, qos, true, []byte{}) // remove the entity
+			j.broker.Send(topic, true, nil) // remove the entity
 		}
 	}
 }

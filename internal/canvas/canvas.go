@@ -42,6 +42,13 @@ type Op struct {
 
 	URL string `json:"url,omitempty"`
 	Fit string `json:"fit,omitempty"`
+
+	// Instead of color, shapes and text can be painted with a gradient
+	// (two or more colours, evenly spaced) or a picture (a URL, GIFs
+	// animate), stretched over what the operation draws.
+	Gradient  []string `json:"gradient,omitempty"`
+	Direction string   `json:"direction,omitempty"` // horizontal (default), vertical, diagonal, diagonal-up
+	Pattern   string   `json:"pattern,omitempty"`
 }
 
 // ParseOps reads one operation or an array of them.
@@ -171,9 +178,122 @@ func (c *Canvas) Apply(ctx context.Context, op Op, fetch Fetch) error {
 	default:
 		return fmt.Errorf("unknown op %q", op.Op)
 	}
+	shape := &render.Media{Frames: []render.Frame{{Image: img}}}
+	if len(op.Gradient) > 0 || op.Pattern != "" {
+		// what was drawn is the mask for the paint
+		paint, err := c.paint(ctx, op, img, fetch)
+		if err != nil {
+			return err
+		}
+		shape = masked(paint, img)
+	}
 	l := c.layer(name, true)
-	l.media = overlay(l.media, &render.Media{Frames: []render.Frame{{Image: img}}}, alpha)
+	l.media = overlay(l.media, shape, alpha)
 	return nil
+}
+
+// paint renders a gradient or a pattern over the area mask covers.
+func (c *Canvas) paint(ctx context.Context, op Op, mask *image.RGBA, fetch Fetch) (*render.Media, error) {
+	area := covered(mask)
+	if area.Empty() {
+		return c.blank(), nil
+	}
+	if op.Pattern != "" {
+		if len(op.Gradient) > 0 {
+			return nil, errors.New("gradient and pattern are exclusive")
+		}
+		data, err := fetch(ctx, op.Pattern)
+		if err != nil {
+			return nil, err
+		}
+		m, err := render.Decode(data)
+		if err != nil {
+			return nil, fmt.Errorf("decode %s: %w", op.Pattern, err)
+		}
+		fit := op.Fit
+		if fit == "" {
+			fit = render.Cover
+		}
+		scaled, err := render.ScaleTransparent(m, area.Dx(), area.Dy(), fit)
+		if err != nil {
+			return nil, err
+		}
+		out := &render.Media{}
+		for _, f := range scaled.Frames {
+			img := image.NewRGBA(mask.Bounds())
+			draw.Draw(img, area, f.Image, image.Point{}, draw.Src)
+			out.Frames = append(out.Frames, render.Frame{Image: img, Delay: f.Delay})
+		}
+		return out, nil
+	}
+
+	if len(op.Gradient) < 2 {
+		return nil, errors.New("a gradient needs two or more colours")
+	}
+	stops := make([]color.RGBA, len(op.Gradient))
+	for i, s := range op.Gradient {
+		var err error
+		if stops[i], err = parseColor(s); err != nil {
+			return nil, err
+		}
+	}
+	// position of a pixel along the gradient, 0 to 1
+	w, h := float64(max(area.Dx()-1, 1)), float64(max(area.Dy()-1, 1))
+	var pos func(x, y float64) float64
+	switch op.Direction {
+	case "", "horizontal":
+		pos = func(x, y float64) float64 { return x / w }
+	case "vertical":
+		pos = func(x, y float64) float64 { return y / h }
+	case "diagonal":
+		pos = func(x, y float64) float64 { return (x/w + y/h) / 2 }
+	case "diagonal-up":
+		pos = func(x, y float64) float64 { return (x/w + 1 - y/h) / 2 }
+	default:
+		return nil, fmt.Errorf("unknown gradient direction %q", op.Direction)
+	}
+	img := image.NewRGBA(mask.Bounds())
+	for y := area.Min.Y; y < area.Max.Y; y++ {
+		for x := area.Min.X; x < area.Max.X; x++ {
+			img.SetRGBA(x, y, between(stops, pos(float64(x-area.Min.X), float64(y-area.Min.Y))))
+		}
+	}
+	return &render.Media{Frames: []render.Frame{{Image: img}}}, nil
+}
+
+// between returns the colour at t (0 to 1) of evenly spaced stops.
+func between(stops []color.RGBA, t float64) color.RGBA {
+	t = min(max(t, 0), 1) * float64(len(stops)-1)
+	i := min(int(t), len(stops)-2)
+	f := t - float64(i)
+	a, b := stops[i], stops[i+1]
+	mix := func(p, q uint8) uint8 { return uint8(float64(p)*(1-f) + float64(q)*f + 0.5) }
+	return color.RGBA{mix(a.R, b.R), mix(a.G, b.G), mix(a.B, b.B), mix(a.A, b.A)}
+}
+
+// covered is the bounding box of the pixels drawn into img.
+func covered(img *image.RGBA) image.Rectangle {
+	var r image.Rectangle
+	b := img.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if img.RGBAAt(x, y).A > 0 {
+				r = r.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return r
+}
+
+// masked keeps the paint where mask is drawn.
+func masked(paint *render.Media, mask *image.RGBA) *render.Media {
+	out := &render.Media{}
+	for _, f := range paint.Frames {
+		img := image.NewRGBA(mask.Bounds())
+		draw.DrawMask(img, img.Bounds(), f.Image, image.Point{}, mask, image.Point{}, draw.Src)
+		out.Frames = append(out.Frames, render.Frame{Image: img, Delay: f.Delay})
+	}
+	return out
 }
 
 // placeImage loads an image or GIF and puts it into the operation's

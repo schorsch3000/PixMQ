@@ -225,6 +225,16 @@ mosquitto_pub -t pixmq/screen/idm-d2206f/draw -m '[
 | `clear` | empties the layer |
 | `remove` | deletes the layer |
 
+Instead of `color`, `fill`, `line`, `rect`, `circle` and `text` can be
+painted with `gradient` (two or more colours, evenly spaced; `direction`:
+`horizontal`, `vertical`, `diagonal`, `diagonal-up`) or `pattern` (a picture
+URL; a GIF animates; `fit`, default `cover`). Both are stretched over what
+the operation draws, e.g. the letters of a text:
+
+```json
+{"op": "text", "text": "HELLO", "rect": [0, 12, 32, 7], "align": "center", "gradient": ["red", "yellow", "green"]}
+```
+
 Every operation takes `alpha` (0 to 1). Colours: `#rgb`, `#rrggbb`,
 `#rrggbbaa` or `black`, `white`, `red`, `green`, `blue`, `yellow`, `cyan`,
 `magenta`, `orange`, `purple`, `gray`.

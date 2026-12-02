@@ -134,3 +134,58 @@ func TestErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestGradientAndPattern(t *testing.T) {
+	c := New(8, 8)
+	apply(t, c, `{"layer":"g","op":"rect","rect":[0,0,8,4],"fill":true,"gradient":["red","blue"]}`)
+	if got := at(c, 0, 0, 0); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("gradient start %v, want red", got)
+	}
+	if got := at(c, 0, 7, 0); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("gradient end %v, want blue", got)
+	}
+	if got := at(c, 0, 3, 2); got.R < 100 || got.B < 100 {
+		t.Errorf("gradient middle %v, want a mix", got)
+	}
+	if got := at(c, 0, 3, 6); got != (color.RGBA{0, 0, 0, 255}) {
+		t.Errorf("outside the rect %v, want black", got)
+	}
+
+	// a vertical gradient spans the drawn text, not the canvas
+	c = New(32, 8)
+	apply(t, c, `{"op":"text","text":"8","x":0,"y":0,"gradient":["#f00","#00f"],"direction":"vertical"}`)
+	if got := at(c, 0, 0, 0); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("text top %v, want red", got)
+	}
+	if got := at(c, 0, 0, 4); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("text bottom %v, want blue", got)
+	}
+	if got := at(c, 0, 1, 1); got != (color.RGBA{0, 0, 0, 255}) {
+		t.Errorf("inside the 8 %v, want black", got)
+	}
+
+	// an animated pattern animates the text
+	c = New(8, 8)
+	apply(t, c, `{"op":"rect","rect":[2,2,4,4],"fill":true,"pattern":"blink.gif"}`)
+	m := c.Compose()
+	if len(m.Frames) != 2 {
+		t.Fatalf("%d frames, want the 2 of the pattern", len(m.Frames))
+	}
+	if got := m.Frames[0].Image.RGBAAt(3, 3); got != (color.RGBA{0, 255, 0, 255}) {
+		t.Errorf("pattern frame 1 %v, want green", got)
+	}
+	if got := m.Frames[0].Image.RGBAAt(0, 0); got != (color.RGBA{0, 0, 0, 255}) {
+		t.Errorf("outside the pattern %v", got)
+	}
+
+	for _, doc := range []string{
+		`{"op":"fill","gradient":["red"]}`,
+		`{"op":"fill","gradient":["red","blue"],"direction":"sideways"}`,
+		`{"op":"fill","gradient":["red","blue"],"pattern":"red.png"}`,
+	} {
+		ops, _ := ParseOps([]byte(doc))
+		if err := c.Apply(context.Background(), ops[0], fetch); err == nil {
+			t.Errorf("%s: no error", doc)
+		}
+	}
+}

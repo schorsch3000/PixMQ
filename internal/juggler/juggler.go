@@ -92,6 +92,7 @@ type Juggler struct {
 	waiters    map[string]chan drawResult            // "screen/op ID" -> HTTP request waiting for the result
 	uploads    *asset.Store                          // uploaded images, nil without a data directory
 
+	connectedAt   time.Time // last connect to the broker, guarded by mu
 	discoveryWake chan struct{}
 	discovery     map[string]bool // published discovery topics
 }
@@ -187,12 +188,22 @@ func (j *Juggler) attach(b Broker) {
 // brokerConnected subscribes to everything the Juggler follows and starts
 // working. It waits, so it must not run in a message handler.
 func (j *Juggler) brokerConnected() {
+	j.mu.Lock()
+	j.connectedAt = time.Now()
+	j.mu.Unlock()
+	time.AfterFunc(staleGrace+time.Second, j.kickDiscovery) // then remove stale entities
 	// first what a former Juggler left, so it is there before the displays
 	for filter, handler := range map[string]func(string, []byte){
 		j.topic("juggler", "device", "+"):           j.onSlotSnapshot,
 		j.topic("juggler", "screen", "+", "layers"): j.onLayerLog,
 	} {
 		if err := j.broker.Subscribe(filter, handler); err != nil {
+			j.log.Error("subscribe", "topic", filter, "err", err)
+		}
+	}
+	if j.cfg.HAPrefix != "" {
+		filter := j.cfg.HAPrefix + "/+/+/+/config"
+		if err := j.broker.Subscribe(filter, j.onDiscovery); err != nil {
 			j.log.Error("subscribe", "topic", filter, "err", err)
 		}
 	}

@@ -3,6 +3,7 @@ package juggler
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -11,6 +12,26 @@ import (
 // and a mode select, all backed by the screen's cmd and state topics.
 
 var discoverySettle = 2 * time.Second // shortened by tests
+
+// staleGrace is how long after connecting entities of unknown displays are
+// kept: the relays' info documents may still be arriving.
+var staleGrace = 30 * time.Second // shortened by tests
+
+// onDiscovery learns the PixMQ discovery documents already in the broker,
+// e.g. from before a restart, so publishDiscovery can remove those of
+// displays and groups that are gone.
+func (j *Juggler) onDiscovery(topic string, payload []byte) {
+	parts := strings.Split(topic, "/")
+	if len(parts) != 5 || !strings.HasPrefix(parts[2], "pixmq_") || len(payload) == 0 {
+		return
+	}
+	j.mu.Lock()
+	if j.discovery == nil {
+		j.discovery = map[string]bool{}
+	}
+	j.discovery[topic] = true
+	j.mu.Unlock()
+}
 
 // kickDiscovery schedules publishing the discovery documents. It never
 // blocks.
@@ -142,11 +163,22 @@ func (j *Juggler) publishDiscovery() {
 
 	j.mu.Lock()
 	old := j.discovery
-	j.discovery = published
-	j.mu.Unlock()
+	early := time.Since(j.connectedAt) < staleGrace
+	if early { // keep unknown entities for now
+		for topic := range old {
+			published[topic] = true
+		}
+	}
+	var stale []string
 	for topic := range old {
 		if !published[topic] {
-			j.broker.Send(topic, true, nil) // remove the entity
+			stale = append(stale, topic)
 		}
+	}
+	j.discovery = published
+	j.mu.Unlock()
+	for _, topic := range stale {
+		j.log.Info("removing a stale Home Assistant entity", "topic", topic)
+		j.broker.Send(topic, true, nil)
 	}
 }

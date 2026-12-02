@@ -47,15 +47,19 @@ func TestMain(m *testing.M) {
 		testLog = os.Stderr
 	}
 	// set once: Jugglers of earlier tests keep running in the background
-	configSettle, settle, drawSettle, discoverySettle, retryAfter, slotPublishDelay =
-		20*time.Millisecond, 20*time.Millisecond, 10*time.Millisecond, 20*time.Millisecond, 200*time.Millisecond, 20*time.Millisecond
+	configSettle, settle, drawSettle, discoverySettle, retryAfter, slotPublishDelay, staleGrace =
+		20*time.Millisecond, 20*time.Millisecond, 10*time.Millisecond, 20*time.Millisecond, 200*time.Millisecond, 20*time.Millisecond, 300*time.Millisecond
 	os.Exit(m.Run())
 }
 
 // start runs a Juggler against two simulated, connected 32x32 displays and
 // waits until it is online.
 func start(t *testing.T) *env {
-	e := &env{t: t, b: mqtttest.NewBroker(t), displays: map[string]*mqtttest.Display{}}
+	return startOn(t, mqtttest.NewBroker(t))
+}
+
+func startOn(t *testing.T, b *mqtttest.Broker) *env {
+	e := &env{t: t, b: b, displays: map[string]*mqtttest.Display{}}
 	for _, id := range []string{d1, d2} {
 		d := mqtttest.NewDisplay(e.b, "pixmq", id)
 		d.Announce()
@@ -526,5 +530,29 @@ func TestRecordOp(t *testing.T) {
 	}
 	if want := "a:clear: c:fill: :pixel:"; strings.Join(got, " ") != want {
 		t.Errorf("log %q, want %q", strings.Join(got, " "), want)
+	}
+}
+
+func TestDiscoveryCleanup(t *testing.T) {
+	b := mqtttest.NewBroker(t)
+	// left by an earlier Juggler: a display that is gone, and one of the user's own devices
+	b.Publish("homeassistant/light/pixmq_idm-gone00/light/config", true, []byte(`{"name":"old"}`))
+	b.Publish("homeassistant/light/other_device/light/config", true, []byte(`{"name":"mine"}`))
+	e := startOn(t, b)
+
+	e.waitFor("the current entity", func() bool {
+		return e.b.Retained("homeassistant/light/pixmq_"+d1+"/light/config") != nil
+	})
+	if e.b.Retained("homeassistant/light/pixmq_idm-gone00/light/config") == nil {
+		t.Fatal("removed before the grace period")
+	}
+	e.waitFor("the stale entity removed", func() bool {
+		return e.b.Retained("homeassistant/light/pixmq_idm-gone00/light/config") == nil
+	})
+	if e.b.Retained("homeassistant/light/other_device/light/config") == nil {
+		t.Error("removed an entity of another program")
+	}
+	if e.b.Retained("homeassistant/light/pixmq_"+d1+"/light/config") == nil {
+		t.Error("removed a current entity")
 	}
 }

@@ -136,7 +136,12 @@ cropped), `stretch`.
 
 Text placeholders: `{{time:LAYOUT}}` with a
 [Go time layout](https://pkg.go.dev/time#pkg-constants) (`15:04:05`,
-`02.01.2006`), `{{countdown:RFC3339 time}}` (`04:05:06`, `3d 04:05`).
+`02.01.2006`), `{{countdown:RFC3339 time}}` (`04:05:06`, `3d 04h` from
+one day on; both fit 32 pixels in the small font). A format after `|`
+changes the countdown: `{{countdown:2026-12-24T18:00:00+01:00|%H:%m}}` with
+`%d` days, `%h` hours of the day, `%H` hours in total, `%m`/`%M` minutes of
+the hour / in total, `%s`/`%S` seconds of the minute / in total, `%%` a
+percent sign.
 
 **Playback.** A scene with at most 12 items, no placeholders and only
 durations in steps of 5 seconds (5s, 10s, 15s, ...) is stored in the

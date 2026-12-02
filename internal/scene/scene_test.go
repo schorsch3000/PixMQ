@@ -75,13 +75,15 @@ func repeat(item string, n int) string {
 func TestPlaceholders(t *testing.T) {
 	now := time.Date(2026, 12, 1, 9, 5, 7, 0, time.UTC)
 	for text, want := range map[string]string{
-		"{{time:15:04}}":                     "09:05",
-		"it is {{time:15:04:05}}!":           "it is 09:05:07!",
-		"{{countdown:2026-12-01T10:06:08Z}}": "01:01:01",
-		"{{countdown:2026-12-24T18:00:00Z}}": "23d 08:54",
-		"{{countdown:2026-11-01T00:00:00Z}}": "00:00:00",
-		"{{countdown:tomorrow}}":             "?",
-		"plain":                              "plain",
+		"{{time:15:04}}":                            "09:05",
+		"it is {{time:15:04:05}}!":                  "it is 09:05:07!",
+		"{{countdown:2026-12-01T10:06:08Z}}":        "01:01:01",
+		"{{countdown:2026-12-24T18:00:00Z}}":        "23d 08h",
+		"{{countdown:2026-12-24T18:00:00Z|%H:%m}}":  "560:54",
+		"{{countdown:2026-12-01T10:06:08Z|%Ss %%}}": "3661s %",
+		"{{countdown:2026-11-01T00:00:00Z}}":        "00:00:00",
+		"{{countdown:tomorrow}}":                    "?",
+		"plain":                                     "plain",
 	} {
 		if got := Expand(text, now); got != want {
 			t.Errorf("%q: got %q, want %q", text, got, want)

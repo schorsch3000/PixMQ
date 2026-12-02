@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.2.0 — 2026-12-02
+
+- **HTTP API** in the Juggler (`-http`, on port 8080 in the Docker image):
+  configs, devices, screen states, commands, draw operations with their
+  results, and **image uploads** — use pictures as `asset:<id>` without a
+  web server of your own. Optional bearer token (`-http-token`).
+- **Restarts and updates are invisible**: the Juggler keeps what each
+  display holds (per relay connection) and the layers of interactive
+  screens in retained MQTT topics; a new Juggler uploads only what changed.
+- **Gradient and picture fills** for text and shapes (`gradient`,
+  `pattern`; GIF patterns animate).
+- **Transitions in interactive mode**: `"transition"` on any draw operation.
+- **Upload warnings**: screen states and draw results warn when an upload
+  freezes the display for more than 5 s; `max_kb` in the device config
+  shrinks animations by dropping every second frame.
+- Home Assistant: stale PixMQ entities are removed after a restart.
+- Commands are sent once more when the display does not answer; stricter
+  check of the device info reply.
+- Draw operations that arrive before a display is ready wait instead of
+  failing.
+- Automated tests of the Juggler against a simulated broker and displays.
+
+Upgrade: `docker compose pull && docker compose up -d`. The new compose file
+publishes port 8080 and adds the volume `juggler-data`; take it over from
+the repository (or add both to yours).
+
 ## v0.1.0 — 2026-12-02
 
 First release.

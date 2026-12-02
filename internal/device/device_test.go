@@ -192,3 +192,40 @@ func TestRelayNotConnected(t *testing.T) {
 		t.Fatalf("got %v, want ErrNotConnected", err)
 	}
 }
+
+func TestRestoreSlots(t *testing.T) {
+	bus, disp := setup(t)
+	d := bus.Device(testID)
+	var changes atomic.Int32
+	bus.OnSlotsChanged(func(*Device) { changes.Add(1) })
+	disp.Connect()
+	waitFor(t, "connected", d.Connected)
+	since, _ := d.Slots()
+
+	saved := map[byte]Slot{0: {Type: idm.TypeImage, CRC: 42, Size: 3, Seconds: 5}}
+	if d.RestoreSlots(since.Add(time.Second), saved) {
+		t.Error("restored the knowledge of another connection")
+	}
+	if !d.RestoreSlots(since, saved) {
+		t.Fatal("not restored")
+	}
+	if s, ok := d.Slot(0); !ok || s.CRC != 42 {
+		t.Errorf("slot 0: %+v %v", s, ok)
+	}
+	if d.RestoreSlots(since, map[byte]Slot{}) {
+		t.Error("restored over existing knowledge")
+	}
+
+	if err := d.Upload(context.Background(), idm.TypeImage, []byte("png"), 1, 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.DeleteSlots(context.Background(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if n := changes.Load(); n != 2 {
+		t.Errorf("%d change notifications, want 2", n)
+	}
+	if _, slots := d.Slots(); len(slots) != 1 || slots[1].Seconds != 5 {
+		t.Errorf("slots %+v", slots)
+	}
+}

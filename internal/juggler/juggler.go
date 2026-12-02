@@ -75,6 +75,10 @@ type Juggler struct {
 	canvases      map[string]*canvas.Canvas
 	drawQueue     map[string][]canvas.Op // by screen ID, not applied yet
 
+	snapshots   map[string]slotSnapshot // by device ID, saved slot knowledge
+	slotPublish map[string]bool         // by device ID: a publish is pending
+	layerLogs   map[string]layerLog     // by screen ID
+
 	discoveryWake chan struct{}
 	discovery     map[string]bool // published discovery topics
 }
@@ -99,6 +103,9 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 		canvases:      map[string]*canvas.Canvas{},
 		drawQueue:     map[string][]canvas.Op{},
 		discoveryWake: make(chan struct{}, 1),
+		snapshots:     map[string]slotSnapshot{},
+		slotPublish:   map[string]bool{},
+		layerLogs:     map[string]layerLog{},
 	}
 }
 
@@ -130,8 +137,10 @@ func (j *Juggler) Run(stop <-chan struct{}) error {
 func (j *Juggler) attach(b Broker) {
 	j.broker = b
 	j.bus = device.NewBus(b, j.cfg.Prefix, j.log)
+	j.bus.OnSlotsChanged(j.slotsChanged)
 	j.bus.OnConnection(func(d *device.Device, connected bool) {
 		if connected {
+			j.restoreSlots(d)
 			go j.bootstrap(d)
 			j.kickDiscovery()
 		} else {
@@ -144,6 +153,15 @@ func (j *Juggler) attach(b Broker) {
 // brokerConnected subscribes to everything the Juggler follows and starts
 // working. It waits, so it must not run in a message handler.
 func (j *Juggler) brokerConnected() {
+	// first what a former Juggler left, so it is there before the displays
+	for filter, handler := range map[string]func(string, []byte){
+		j.topic("juggler", "device", "+"):           j.onSlotSnapshot,
+		j.topic("juggler", "screen", "+", "layers"): j.onLayerLog,
+	} {
+		if err := j.broker.Subscribe(filter, handler); err != nil {
+			j.log.Error("subscribe", "topic", filter, "err", err)
+		}
+	}
 	for filter, handler := range map[string]func(string, []byte){
 		j.topic("config", "device", "+"):   j.onDeviceConfig,
 		j.topic("config", "scene", "+"):    j.onSceneConfig,

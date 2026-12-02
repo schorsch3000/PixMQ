@@ -39,10 +39,18 @@ func (j *Juggler) onDraw(topic string, payload []byte) {
 	}
 	j.mu.Lock()
 	interactive := j.screens[screen].Mode == "interactive"
+	var dropped []canvas.Op
 	if interactive {
-		j.drawQueue[screen] = append(j.drawQueue[screen], ops...)
+		q := append(j.drawQueue[screen], ops...)
+		if n := len(q) - maxLayerOps; n > 0 { // nobody draws on it, e.g. no display connected
+			dropped, q = q[:n], q[n:]
+		}
+		j.drawQueue[screen] = q
 	}
 	j.mu.Unlock()
+	for _, op := range dropped {
+		j.publishResult(screen, drawResult{V: 1, ID: op.ID, Error: "dropped: too many operations waiting for a display"})
+	}
 	if !interactive {
 		for _, op := range ops {
 			j.publishResult(screen, drawResult{V: 1, ID: op.ID, Error: "not in interactive mode"})
@@ -71,38 +79,67 @@ func (j *Juggler) applyInteractive(p *player, groupType string, ready []*member,
 		}
 	}
 
+	ctx, cancel := context.WithTimeout(context.Background(), applyTimeout)
+	defer cancel()
+
 	j.mu.Lock()
+	if width == 0 {
+		// no display ready yet (e.g. just after a restart): the operations
+		// wait; the display's bootstrap kicks again
+		j.mu.Unlock()
+		j.publishState(p, state)
+		return nil
+	}
 	ops := j.drawQueue[p.screen]
 	delete(j.drawQueue, p.screen)
 	c := j.canvases[p.screen]
+	saved := j.layerLogs[p.screen]
+	var replay []canvas.Op
+	changed := false // the layer log must be published
 	if width > 0 {
 		if c == nil {
 			c = canvas.New(width, height)
 			j.canvases[p.screen] = c
+			if saved.Width == width && saved.Height == height {
+				replay = saved.Ops // the layers a former Juggler left
+			} else {
+				saved = layerLog{}
+			}
 		} else if w, h := c.Size(); w != width || h != height {
 			j.log.Info("screen size changed, layers cleared", "screen", p.screen, "size", [2]int{width, height})
 			c = canvas.New(width, height)
 			j.canvases[p.screen] = c
+			saved, changed = layerLog{}, true
 		}
 	}
 	j.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(context.Background(), applyTimeout)
-	defer cancel()
-	for _, op := range ops {
-		if c == nil {
-			j.publishResult(p.screen, drawResult{V: 1, ID: op.ID, Error: "no display connected"})
-			continue
+	for _, op := range replay {
+		if err := c.Apply(ctx, op, canvas.Fetch(j.fetch)); err != nil {
+			j.log.Warn("restoring a layer", "screen", p.screen, "op", op.Op, "err", err)
 		}
+	}
+	log := layerLog{V: 1, Width: width, Height: height, Ops: saved.Ops}
+	for _, op := range ops {
 		res := drawResult{V: 1, ID: op.ID, OK: true}
 		if err := c.Apply(ctx, op, canvas.Fetch(j.fetch)); err != nil {
 			res.OK, res.Error = false, err.Error()
+		} else {
+			log.Ops = recordOp(log.Ops, op)
+			changed = true
 		}
 		j.publishResult(p.screen, res)
 	}
-	if c == nil || len(ready) == 0 {
-		j.publishState(p, state)
-		return nil
+	if changed {
+		j.mu.Lock()
+		j.layerLogs[p.screen] = log
+		j.mu.Unlock()
+		if len(log.Ops) <= maxLayerOps {
+			j.publish(j.topic("juggler", "screen", p.screen, "layers"), true, log)
+		} else {
+			j.log.Warn("too many draw operations to keep the layers over a restart", "screen", p.screen, "ops", len(log.Ops))
+			j.broker.Send(j.topic("juggler", "screen", p.screen, "layers"), true, nil)
+		}
 	}
 	state.Layers = c.Layers()
 

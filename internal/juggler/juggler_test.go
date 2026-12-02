@@ -12,9 +12,11 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/schorsch3000/PixMQ/internal/canvas"
 	"github.com/schorsch3000/PixMQ/internal/idm"
 	"github.com/schorsch3000/PixMQ/internal/mqtttest"
 	"github.com/schorsch3000/PixMQ/internal/testpattern"
@@ -32,15 +34,21 @@ type env struct {
 	b        *mqtttest.Broker
 	displays map[string]*mqtttest.Display
 	j        *Juggler
+	conn     *gate // the Juggler's connection
 
 	mu      sync.Mutex
 	results []string // payloads on pixmq/screen/+/result
 }
 
+var testLog io.Writer = io.Discard
+
 func TestMain(m *testing.M) {
+	if os.Getenv("JUGGLER_LOG") != "" {
+		testLog = os.Stderr
+	}
 	// set once: Jugglers of earlier tests keep running in the background
-	configSettle, settle, drawSettle, discoverySettle, retryAfter =
-		20*time.Millisecond, 20*time.Millisecond, 10*time.Millisecond, 20*time.Millisecond, 200*time.Millisecond
+	configSettle, settle, drawSettle, discoverySettle, retryAfter, slotPublishDelay =
+		20*time.Millisecond, 20*time.Millisecond, 10*time.Millisecond, 20*time.Millisecond, 200*time.Millisecond, 20*time.Millisecond
 	os.Exit(m.Run())
 }
 
@@ -60,15 +68,57 @@ func start(t *testing.T) *env {
 		e.mu.Unlock()
 	})
 
-	e.j = New(Config{Prefix: "pixmq", HAPrefix: "homeassistant", Version: "test"},
-		slog.New(slog.NewTextHandler(io.Discard, nil)))
-	e.j.fetch = fetch
-	e.j.attach(e.b)
-	go e.j.brokerConnected()
-	e.waitFor("juggler online", func() bool {
-		return strings.Contains(string(e.b.Retained("pixmq/juggler/status")), `"online":true`)
-	})
+	e.startJuggler()
 	return e
+}
+
+// startJuggler starts a Juggler and waits until it follows its topics.
+func (e *env) startJuggler() {
+	e.j = New(Config{Prefix: "pixmq", HAPrefix: "homeassistant", Version: "test"},
+		slog.New(slog.NewTextHandler(testLog, nil)))
+	e.j.fetch = fetch
+	e.conn = &gate{b: e.b}
+	e.j.attach(e.conn)
+	done := make(chan struct{})
+	go func() {
+		e.j.brokerConnected()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(wait):
+		e.t.Fatal("juggler did not start")
+	}
+}
+
+// restartJuggler cuts the running Juggler off the broker (like a crash or
+// an update) and starts a new one.
+func (e *env) restartJuggler() {
+	e.conn.closed.Store(true)
+	e.startJuggler()
+}
+
+// gate is a broker connection that can be cut.
+type gate struct {
+	b      *mqtttest.Broker
+	closed atomic.Bool
+}
+
+func (g *gate) Publish(topic string, retained bool, payload []byte) error {
+	if g.closed.Load() {
+		return nil
+	}
+	return g.b.Publish(topic, retained, payload)
+}
+
+func (g *gate) Send(topic string, retained bool, payload []byte) { g.Publish(topic, retained, payload) }
+
+func (g *gate) Subscribe(filter string, handler func(string, []byte)) error {
+	return g.b.Subscribe(filter, func(topic string, payload []byte) {
+		if !g.closed.Load() {
+			handler(topic, payload)
+		}
+	})
 }
 
 func fetch(_ context.Context, url string) ([]byte, error) {
@@ -376,4 +426,105 @@ func TestCommands(t *testing.T) {
 	e.waitFor("unknown scene", func() bool { return e.result(`unknown scene \"missing\"`) })
 	cmd("power", "maybe")
 	e.waitFor("invalid power", func() bool { return e.result(`not on or off`) })
+}
+
+func TestRestartKeepsSlots(t *testing.T) {
+	e := start(t)
+	e.config("config/scene/s1", `{"v":1,"items":[
+		{"type":"image","url":"red.png","duration":"5s"},
+		{"type":"animation","url":"anim.gif","duration":"10s"}]}`)
+	e.config("config/screen/"+d1, `{"v":1,"mode":"scene","scene":"s1"}`)
+	e.stored(d1, 5, 10)
+	e.waitFor("saved slots", func() bool {
+		return strings.Contains(string(e.b.Retained("pixmq/juggler/device/"+d1)), `"used":2`)
+	})
+
+	d := e.displays[d1]
+	uploads := len(d.Uploads())
+	e.restartJuggler()
+	time.Sleep(300 * time.Millisecond)
+	if n := len(d.Uploads()); n != uploads {
+		t.Fatalf("%d uploads after the restart, want %d: the cycle was restarted", n, uploads)
+	}
+
+	// the new Juggler knows the slots: a changed item is the only upload
+	e.config("config/scene/s1", `{"v":1,"items":[
+		{"type":"image","url":"blue.png","duration":"5s"},
+		{"type":"animation","url":"anim.gif","duration":"10s"}]}`)
+	e.waitFor("the changed item", func() bool { return len(d.Uploads()) == uploads+1 })
+	time.Sleep(100 * time.Millisecond)
+	if n := len(d.Uploads()); n != uploads+1 {
+		t.Errorf("%d uploads, want %d", n, uploads+1)
+	}
+}
+
+func TestRestartAfterReconnectUploads(t *testing.T) {
+	e := start(t)
+	e.config("config/scene/s1", `{"v":1,"items":[{"type":"image","url":"red.png","duration":"5s"}]}`)
+	e.config("config/screen/"+d1, `{"v":1,"mode":"scene","scene":"s1"}`)
+	e.stored(d1, 5)
+	e.waitFor("saved slots", func() bool { return e.b.Retained("pixmq/juggler/device/"+d1) != nil })
+
+	// while no Juggler runs the display reconnects (it may have rebooted)
+	e.conn.closed.Store(true)
+	d := e.displays[d1]
+	d.Disconnect()
+	d.Connect()
+	uploads := len(d.Uploads())
+	e.startJuggler()
+	e.waitFor("the scene uploaded again", func() bool { return len(d.Uploads()) > uploads })
+}
+
+func TestRestartKeepsLayers(t *testing.T) {
+	e := start(t)
+	e.config("config/screen/"+d1, `{"v":1,"mode":"interactive"}`)
+	e.waitFor("interactive state", func() bool { return e.state(d1)["mode"] == "interactive" })
+	e.b.Publish("pixmq/screen/"+d1+"/draw", false, []byte(`[
+		{"layer":"bg","op":"fill","color":"red"},
+		{"layer":"top","op":"pixel","x":0,"y":0,"color":"blue"},
+		{"layer":"gone","op":"fill","color":"green"},
+		{"layer":"gone","op":"remove"}]`))
+	d := e.displays[d1]
+	e.waitFor("layers saved", func() bool {
+		return strings.Contains(string(e.b.Retained("pixmq/juggler/screen/"+d1+"/layers")), `"top"`)
+	})
+	if strings.Contains(string(e.b.Retained("pixmq/juggler/screen/"+d1+"/layers")), `"gone"`) {
+		t.Error("a removed layer is kept")
+	}
+
+	e.restartJuggler()
+	e.b.Publish("pixmq/screen/"+d1+"/draw", false, []byte(`{"layer":"more","op":"pixel","x":1,"y":1,"color":"green"}`))
+	e.waitFor("the new pixel", func() bool {
+		u, ok := d.Slots()[idm.IndexShowNow]
+		return ok && colorOf(t, u, 1, 1) == (color.RGBA{0, 255, 0, 255})
+	})
+	u := d.Slots()[idm.IndexShowNow]
+	if got := colorOf(t, u, 5, 5); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("background %v, want red from before the restart", got)
+	}
+	if got := colorOf(t, u, 0, 0); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Errorf("top layer %v, want blue from before the restart", got)
+	}
+}
+
+func TestRecordOp(t *testing.T) {
+	var ops []canvas.Op
+	for _, op := range []canvas.Op{
+		{ID: "1", Layer: "a", Op: "fill"},
+		{Layer: "b", Op: "pixel"},
+		{Layer: "a", Op: "pixel"},
+		{Layer: "a", Op: "clear"},
+		{Layer: "c", Op: "fill"},
+		{Layer: "b", Op: "remove"},
+		{Op: "pixel"},
+	} {
+		ops = recordOp(ops, op)
+	}
+	var got []string
+	for _, op := range ops {
+		got = append(got, op.Layer+":"+op.Op+":"+op.ID)
+	}
+	if want := "a:clear: c:fill: :pixel:"; strings.Join(got, " ") != want {
+		t.Errorf("log %q, want %q", strings.Join(got, " "), want)
+	}
 }

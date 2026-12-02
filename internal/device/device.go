@@ -68,10 +68,10 @@ func (i Info) Advertisement() (idm.Advertisement, bool) {
 // Slot is an item the display holds, as far as this layer knows: uploads
 // since the display connected.
 type Slot struct {
-	Type    byte
-	CRC     uint32
-	Size    int
-	Seconds uint16
+	Type    byte   `json:"type"`
+	CRC     uint32 `json:"crc"`
+	Size    int    `json:"size"`
+	Seconds uint16 `json:"seconds"`
 }
 
 // Bus tracks all displays the relays report.
@@ -81,6 +81,7 @@ type Bus struct {
 	log    *slog.Logger
 
 	onConnection func(d *Device, connected bool)
+	onSlots      func(d *Device)
 
 	mu      sync.Mutex
 	devices map[string]*Device
@@ -96,6 +97,12 @@ func NewBus(t Transport, prefix string, log *slog.Logger) *Bus {
 // from the MQTT handler and must not block. Set it before Start.
 func (b *Bus) OnConnection(f func(d *Device, connected bool)) {
 	b.onConnection = f
+}
+
+// OnSlotsChanged registers a function that is called after an upload or a
+// delete changed what a display holds. Set it before Start.
+func (b *Bus) OnSlotsChanged(f func(d *Device)) {
+	b.onSlots = f
 }
 
 // Start subscribes to the relays' device topics. With a clean MQTT session
@@ -281,6 +288,39 @@ func (d *Device) Connected() bool {
 	return d.up
 }
 
+// Slots returns what the display holds as far as this layer knows, and the
+// connection ("since" of the relay status) the knowledge belongs to.
+func (d *Device) Slots() (since time.Time, slots map[byte]Slot) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	slots = make(map[byte]Slot, len(d.slots))
+	for k, v := range d.slots {
+		slots[k] = v
+	}
+	return d.status.Since, slots
+}
+
+// RestoreSlots takes over slot knowledge saved earlier (e.g. by a Juggler
+// before its restart). It is used only if it belongs to the current
+// connection and nothing was uploaded on it yet; it tells whether it was.
+func (d *Device) RestoreSlots(since time.Time, slots map[byte]Slot) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.up || !d.status.Since.Equal(since) || len(d.slots) > 0 {
+		return false
+	}
+	for k, v := range slots {
+		d.slots[k] = v
+	}
+	return true
+}
+
+func (d *Device) slotsChanged() {
+	if d.bus.onSlots != nil {
+		d.bus.onSlots(d)
+	}
+}
+
 // Slot returns what was uploaded to a storage slot (or IndexShowNow) since
 // the display connected.
 func (d *Device) Slot(index byte) (Slot, bool) {
@@ -327,6 +367,7 @@ func (d *Device) DeleteSlots(ctx context.Context, slots ...byte) error {
 		delete(d.slots, s)
 	}
 	d.mu.Unlock()
+	d.slotsChanged()
 	return nil
 }
 
@@ -347,6 +388,7 @@ func (d *Device) Upload(ctx context.Context, kind byte, data []byte, index byte,
 				delete(d.slots, idm.IndexShowNow) // storing restarts the slot cycle
 			}
 			d.mu.Unlock()
+			d.slotsChanged()
 			return nil
 		}
 		if errors.Is(err, ErrNotConnected) || ctx.Err() != nil {

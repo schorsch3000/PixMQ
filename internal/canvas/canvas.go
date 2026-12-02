@@ -119,10 +119,8 @@ func (c *Canvas) Apply(ctx context.Context, op Op, fetch Fetch) error {
 			}
 		}
 		return nil
-	case "clear":
-		if l := c.layer(name, false); l != nil {
-			l.media = c.blank()
-		}
+	case "clear": // also creates an empty layer
+		c.layer(name, true).media = c.blank()
 		return nil
 	case "image":
 		top, err := c.placeImage(ctx, op, fetch)

@@ -31,7 +31,7 @@ dist: $(ARCHES)
 		name=pixmq-$(VERSION)-linux-$$arch; \
 		mkdir -p dist/$$name && \
 		cp build/linux-$$arch/* dist/$$name/ && \
-		cp -r deploy README.md dist/$$name/ && \
+		cp -r deploy README.md LICENSE CHANGELOG.md dist/$$name/ && \
 		tar -C dist -czf dist/$$name.tar.gz $$name && \
 		rm -r dist/$$name || exit 1; \
 	done

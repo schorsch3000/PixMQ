@@ -21,7 +21,9 @@ jobs:
           go-version-file: go.mod
       - run: make test
       - run: make dist VERSION=${{ github.ref_name }}
+      # the release text is the tag's section of CHANGELOG.md
+      - run: awk -v tag="${{ github.ref_name }}" '/^## / { found = index($0, "## " tag) == 1; next } found' CHANGELOG.md > release-notes.md
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
-          generate_release_notes: true
+          body_path: release-notes.md

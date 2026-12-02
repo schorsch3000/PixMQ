@@ -75,8 +75,17 @@ func (r *Relay) Run(stop <-chan struct{}) error {
 	}
 
 	r.client = mqtt.NewClient(r.mqttOptions())
-	if t := r.client.Connect(); t.Wait() && t.Error() != nil {
-		return fmt.Errorf("connect to broker: %w", t.Error())
+	// the client keeps retrying until the broker is there; stop must still
+	// work meanwhile
+	t := r.client.Connect()
+	select {
+	case <-t.Done():
+		if t.Error() != nil {
+			return fmt.Errorf("connect to broker: %w", t.Error())
+		}
+	case <-stop:
+		r.client.Disconnect(0)
+		return nil
 	}
 	defer r.client.Disconnect(1000)
 

@@ -108,8 +108,17 @@ func (j *Juggler) Run(stop <-chan struct{}) error {
 	})
 
 	go j.discoveryLoop()
-	if t := j.client.Connect(); t.Wait() && t.Error() != nil {
-		return fmt.Errorf("connect to broker: %w", t.Error())
+	// the client keeps retrying until the broker is there; stop must still
+	// work meanwhile
+	t := j.client.Connect()
+	select {
+	case <-t.Done():
+		if t.Error() != nil {
+			return fmt.Errorf("connect to broker: %w", t.Error())
+		}
+	case <-stop:
+		j.client.Disconnect(0)
+		return nil
 	}
 	<-stop
 	j.publish(j.topic("juggler", "status"), true, status{V: 1})

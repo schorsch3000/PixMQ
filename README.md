@@ -240,3 +240,7 @@ scene select.
 - `pixctl -device idm-d2206f info|brightness 50|on|off|show file.png|test-gif 64|delete 0 1`
   talks to one display through a relay.
 - `tools/probe` measures Bluetooth behaviour directly (see docs/HARDWARE.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

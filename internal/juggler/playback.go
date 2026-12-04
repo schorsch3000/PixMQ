@@ -23,7 +23,8 @@ const applyTimeout = 10 * time.Minute
 
 // Timings, shortened by tests.
 var (
-	retryAfter = 30 * time.Second
+	retryAfter    = 30 * time.Second
+	maxRetryAfter = 10 * time.Minute
 
 	// settle collects config changes published right after each other
 	// (device, scene, screen) into one upload.
@@ -193,6 +194,8 @@ type player struct {
 	members string // connected members at the last synchronised start
 	state   screenState
 	live    *liveRun // running live playback, nil if none
+
+	failures int // failed applies in a row
 }
 
 // kick makes the player of a screen check its state. It never blocks.
@@ -247,8 +250,13 @@ func (j *Juggler) play(p *player) {
 		default:
 		}
 		if err := j.apply(p); err != nil {
-			j.log.Warn("playback failed", "screen", p.screen, "err", err, "retry_in", retryAfter)
-			time.AfterFunc(retryAfter, func() { j.kick(p.screen) })
+			// every attempt may freeze the display: wait longer each time
+			wait := min(retryAfter<<min(p.failures, 5), maxRetryAfter)
+			p.failures++
+			j.log.Warn("playback failed", "screen", p.screen, "err", err, "retry_in", wait)
+			time.AfterFunc(wait, func() { j.kick(p.screen) })
+		} else {
+			p.failures = 0
 		}
 	}
 }

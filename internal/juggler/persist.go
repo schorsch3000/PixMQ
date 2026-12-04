@@ -7,6 +7,7 @@ import (
 
 	"github.com/schorsch3000/PixMQ/internal/canvas"
 	"github.com/schorsch3000/PixMQ/internal/device"
+	"github.com/schorsch3000/PixMQ/internal/idm"
 )
 
 // What the Juggler knows beyond the config is kept in retained topics, so a
@@ -81,7 +82,7 @@ func (j *Juggler) slotsChanged(d *device.Device) {
 		since, slots := d.Slots()
 		j.mu.Lock()
 		delete(j.slotPublish, d.ID)
-		used := 0
+		used := idm.Slots // unknown: a stored scene cleans all slots
 		if st := j.slots[d.ID]; st != nil && st.since.Equal(since) {
 			used = st.used
 		}

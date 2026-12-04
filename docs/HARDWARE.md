@@ -110,6 +110,25 @@ size can be detected, no manual config needed.
   together. Filmed at 240 fps they were still within half a frame (~2 ms)
   after 4 minutes.
 
+## Rejected uploads
+
+On 2026-12-04, `IDM-D2206F` (on a power bank) answered every upload larger
+than about 16 KB with "not ready" (`05 00 01 00 00`) at chunk 4 to 6, for
+about 6 minutes: GIFs of 18 to 93 KB, into slots and with "show now", also
+after deleting all slots. Smaller uploads worked, and once in between a
+93 KB GIF went through. Afterwards everything worked again (two 80 and
+70 KB GIFs in a row). During that time `IDM-622BF5` took 93 KB into a slot
+without trouble, and both had firmware 4.15. The display also lost its
+connection once (no human involved, as far as known). Cause unknown;
+suspects: its power supply (flash writes draw peak current, this display
+rebooted before on a weak USB hub) or a state after a reboot.
+
+Large uploads into slots work in principle: 93 KB (23 chunks) into slot 1,
+4.1 KB/s, like "show now".
+
+The Juggler retries a failed scene after 30 s, 1 min, 2 min, ... up to
+10 min, because every attempt freezes the display.
+
 ## Reboots
 
 - Both displays rebooted during slot tests (link lost with `btmon`

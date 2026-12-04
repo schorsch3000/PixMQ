@@ -162,7 +162,11 @@ func (j *Juggler) Run(stop <-chan struct{}) error {
 		return nil
 	}
 	<-stop
-	j.publish(j.topic("juggler", "status"), true, status{V: 1})
+	// wait for it: a clean disconnect does not send the last will
+	offline, _ := json.Marshal(status{V: 1})
+	if err := j.broker.Publish(j.topic("juggler", "status"), true, offline); err != nil {
+		j.log.Warn("publish offline status", "err", err)
+	}
 	client.Disconnect(1000)
 	return nil
 }

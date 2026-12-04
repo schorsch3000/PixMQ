@@ -72,7 +72,11 @@ async function newVariable() {
   });
   if (!name) return;
   if (!validID(name)) { toast('Use letters, digits, - and _ only', 'error'); return; }
-  if (names().includes(name)) { toast('That variable exists already', 'error'); return; }
+  if (names().includes(name)) {
+    location.hash = '#/variables/' + encodeURIComponent(name);
+    toast(`The variable ${name} exists already`);
+    return;
+  }
   await run(() => saveConfig('variable', name, { v: 1 }));
   location.hash = '#/variables/' + encodeURIComponent(name);
 }

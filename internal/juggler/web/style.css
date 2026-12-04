@@ -499,3 +499,4 @@ ul.plain { margin: 0; padding-left: 1.1rem; }
 .download-panel .row > span { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 600; margin-right: auto; }
 .library-browse summary { cursor: pointer; font-weight: 600; padding: 0.3rem 0; }
 .library-browse[open] summary { margin-bottom: 0.6rem; }
+.id-tag { font-family: var(--mono); font-size: 0.72rem; font-weight: 500; color: var(--muted); margin-left: 0.4rem; }

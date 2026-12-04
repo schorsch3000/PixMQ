@@ -76,7 +76,7 @@ export function scenesPage(root) {
       return h('article.card',
         h('a.card-link', { href: '#/scenes/' + encodeURIComponent(id) },
           p,
-          h('div.card-head', h('h3', icon('scene'), sceneName(id)), h('span.muted', plural(doc.items?.length || 0, 'item')))),
+          h('div.card-head', h('h3', icon('scene'), sceneName(id), sceneName(id) !== id && h('span.id-tag', id)), h('span.muted', plural(doc.items?.length || 0, 'item')))),
         h('p.muted', users.length ? ['On ', users.map((u, i) => [i ? ', ' : '', h('a', { href: '#/screens/' + encodeURIComponent(u) }, screenName(u))])] : 'Not shown anywhere'));
     }) : h('div.empty', h('p', 'No scenes yet.')));
   };
@@ -96,7 +96,12 @@ async function newScene(copyOf) {
   });
   if (!id) return;
   if (!validID(id)) { toast('Use letters, digits, - and _ only', 'error'); return; }
-  if (store.config.scene[id]) { toast('That scene exists already', 'error'); return; }
+  if (store.config.scene[id]) {
+    if (await confirmDialog(`The ID ${id} belongs to the scene “${sceneName(id)}” already. Open it?`, { ok: 'Open', danger: false })) {
+      location.hash = '#/scenes/' + encodeURIComponent(id);
+    }
+    return;
+  }
   const doc = copyOf
     ? { ...structuredClone(store.config.scene[copyOf]), name: (store.config.scene[copyOf].name || copyOf) + ' (copy)' }
     : { v: 1, name: id, items: [{ type: 'canvas', duration: '10s', layers: [

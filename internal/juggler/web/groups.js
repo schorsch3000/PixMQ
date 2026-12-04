@@ -13,7 +13,7 @@ export function groupsPage(root) {
       return h('article.card',
         h('a.card-link', { href: '#/groups/' + encodeURIComponent(id) },
           layoutSketch(g),
-          h('div.card-head', h('h3', icon('group'), g.name || id), h('span.badge', g.type || '?'))),
+          h('div.card-head', h('h3', icon('group'), g.name || id, g.name && g.name !== id && h('span.id-tag', id)), h('span.badge', g.type || '?'))),
         h('p.muted', members.map((m) => deviceName(m.device)).join(', ') || 'No members'),
         h('p.muted', store.config.screen[id] ? h('a', { href: '#/screens/' + encodeURIComponent(id) }, 'Screen settings') : 'No screen config: the members play their own screens.'));
     }) : h('div.empty', h('p', 'No groups yet. A group plays one scene on several displays: mirrored, or spread over them as one big picture.')));
@@ -27,7 +27,10 @@ async function newGroup() {
   const id = await promptDialog('New group', { placeholder: 'e.g. wall', pattern: ID_PATTERN, hint: 'The ID is also the group\'s screen ID: letters, digits, - and _.', ok: 'Create' });
   if (!id) return;
   if (!validID(id)) { toast('Use letters, digits, - and _ only', 'error'); return; }
-  if (store.config.group[id] || store.devices.some((d) => d.id === id)) { toast('That ID is taken', 'error'); return; }
+  if (store.config.group[id] || store.devices.some((d) => d.id === id)) {
+    toast(store.config.group[id] ? `The ID ${id} belongs to the group “${store.config.group[id].name || id}” already` : `${id} is the ID of a display`, 'error');
+    return;
+  }
   const devices = store.devices.map((d) => d.id);
   await run(() => saveConfig('group', id, { v: 1, name: id, type: 'mirror', members: devices.slice(0, 2) }));
   location.hash = '#/groups/' + encodeURIComponent(id);

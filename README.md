@@ -161,10 +161,13 @@ diagonal edge from the opposite corner), `zigzag-left`, `zigzag-right`,
 `wipe-random`, `zigzag-random` (a random direction of that kind) and
 `random` (fade, slides, wipes and zigzags a quarter each, then a random
 direction). In a stored scene a random effect is picked once (the display
-plays what it holds); in a live scene anew on every pass. The
-transition becomes the start of the next item's animation, so it also works
-in stored scenes and does not count as an item; its time is part of the next
-item's duration.
+plays what it holds); in a live scene anew on every pass. A transition is
+centred on the change of items: it starts half its length before the
+previous item ends and ends half its length after the next one began, and
+animations on both sides keep playing through it. It does not count as an
+item, and its halves are part of the two items' durations. In stored scenes
+each item's GIF carries its halves and lasts exactly as long as the item,
+so animated items with long durations make large uploads.
 
 `fit`: `contain` (default, whole picture with black bars), `cover` (fills,
 cropped), `stretch`.

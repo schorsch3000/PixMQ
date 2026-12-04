@@ -19,6 +19,9 @@
   (`{{var:outside|%.1f °C}}`). Set them with `pixmq/variable/<name>/set`,
   the HTTP API or the web interface, or bind them to any MQTT topic with a
   query into its JSON or YAML (`pixmq/config/variable/<name>`).
+- **Transitions overlap the items**: a transition is centred on the change
+  of items and animations on both sides keep playing through it, instead of
+  freezing the last and first frames.
 - `-web-dir` / `PIXMQ_WEB_DIR` serves the interface from a directory, for
   working on it without rebuilding.
 

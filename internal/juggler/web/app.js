@@ -10,12 +10,14 @@ import { groupsPage, groupPage } from './groups.js';
 import { devicesPage, devicePage } from './devices.js';
 import { assetsPage } from './assets.js';
 import { variablesPage, variablePage } from './variables.js';
+import { relaysPage } from './relays.js';
 
 const routes = [
   { path: 'screens', label: 'Screens', icon: 'screen', list: screensPage, item: screenPage },
   { path: 'scenes', label: 'Scenes', icon: 'scene', list: scenesPage, item: scenePage },
   { path: 'groups', label: 'Groups', icon: 'group', list: groupsPage, item: groupPage },
   { path: 'displays', label: 'Displays', icon: 'device', list: devicesPage, item: devicePage },
+  { path: 'relays', label: 'Relays', icon: 'relay', list: relaysPage },
   { path: 'variables', label: 'Variables', icon: 'variable', list: variablesPage, item: variablePage },
   { path: 'images', label: 'Images', icon: 'image', list: assetsPage },
 ];

@@ -56,6 +56,7 @@ func (j *Juggler) httpHandler() http.Handler {
 	mux.HandleFunc("PUT /api/v1/config/{kind}/{id}", j.httpConfigPut)
 	mux.HandleFunc("DELETE /api/v1/config/{kind}/{id}", j.httpConfigDelete)
 	mux.HandleFunc("GET /api/v1/devices", j.httpDevices)
+	mux.HandleFunc("GET /api/v1/relays", j.httpRelays)
 	mux.HandleFunc("GET /api/v1/screens", j.httpScreens)
 	mux.HandleFunc("GET /api/v1/screens/{id}", j.httpScreen)
 	mux.HandleFunc("POST /api/v1/screens/{id}/cmd/{command}", j.httpCommand)

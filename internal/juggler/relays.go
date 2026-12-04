@@ -1,0 +1,65 @@
+package juggler
+
+import (
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/schorsch3000/PixMQ/internal/device"
+)
+
+// relayView is a relay in the HTTP API: its status, the displays it holds
+// and the displays its scans found.
+type relayView struct {
+	device.Relay
+	Known    bool            `json:"known"` // its status topic exists
+	Displays []relayDisplay  `json:"displays"`
+	Sees     []relaySighting `json:"sees"`
+}
+
+type relayDisplay struct {
+	ID    string    `json:"id"`
+	RSSI  int       `json:"rssi,omitempty"`
+	Since time.Time `json:"since"`
+}
+
+type relaySighting struct {
+	ID     string    `json:"id"`
+	RSSI   int       `json:"rssi"`
+	At     time.Time `json:"at"`
+	HeldBy string    `json:"held_by,omitempty"` // the relay connected to it, if any
+}
+
+func (j *Juggler) httpRelays(w http.ResponseWriter, r *http.Request) {
+	views := map[string]*relayView{}
+	view := func(id string) *relayView {
+		if views[id] == nil {
+			views[id] = &relayView{Relay: device.Relay{ID: id}, Displays: []relayDisplay{}, Sees: []relaySighting{}}
+		}
+		return views[id]
+	}
+	for _, rl := range j.bus.Relays() {
+		v := view(rl.ID)
+		v.Relay, v.Known = rl, true
+	}
+	for _, d := range j.bus.Devices() {
+		st := d.Status()
+		holder := ""
+		if d.Connected() && st.Relay != "" {
+			holder = st.Relay
+			view(holder).Displays = append(view(holder).Displays, relayDisplay{ID: d.ID, RSSI: st.RSSI, Since: st.Since})
+		}
+		for relay, s := range j.bus.SeenBy(d.ID) {
+			view(relay).Sees = append(view(relay).Sees, relaySighting{ID: d.ID, RSSI: s.RSSI, At: s.At, HeldBy: holder})
+		}
+	}
+	list := make([]relayView, 0, len(views))
+	for _, v := range views {
+		slices.SortFunc(v.Displays, func(a, b relayDisplay) int { return strings.Compare(a.ID, b.ID) })
+		slices.SortFunc(v.Sees, func(a, b relaySighting) int { return b.RSSI - a.RSSI })
+		list = append(list, *v)
+	}
+	slices.SortFunc(list, func(a, b relayView) int { return strings.Compare(a.ID, b.ID) })
+	httpJSON(w, http.StatusOK, list)
+}

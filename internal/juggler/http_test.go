@@ -313,3 +313,34 @@ func TestCalibrationEndsByItself(t *testing.T) {
 	call(t, srv, "POST", "/api/v1/devices/"+d1+"/calibrate", "", []byte(`{"white_balance":[255,255,255]}`))
 	e.waitFor("the calibration to end", func() bool { return !e.j.calibrating(d1) })
 }
+
+func TestHTTPRelays(t *testing.T) {
+	e := start(t)
+	srv := startHTTP(t, e, "")
+	e.b.Publish("pixmq/relay/test/status", true, []byte(`{"v":1,"online":true,"version":"v9","adapter":"AA:BB"}`))
+	e.b.Publish("pixmq/relay/far/status", true, []byte(`{"v":1,"online":false}`))
+	e.b.Publish("pixmq/device/"+d1+"/seen/far", true, []byte(`{"v":1,"rssi":-80,"at":"2026-12-04T10:00:00Z"}`))
+	var relays []struct {
+		ID, Version string
+		Online      bool
+		Displays    []struct{ ID string }
+		Sees        []struct {
+			ID     string
+			RSSI   int
+			HeldBy string `json:"held_by"`
+		}
+	}
+	e.waitFor("both relays", func() bool {
+		_, body := call(t, srv, "GET", "/api/v1/relays", "", nil)
+		relays = nil
+		json.Unmarshal([]byte(body), &relays)
+		return len(relays) == 2 && len(relays[0].Sees) == 1
+	})
+	far, local := relays[0], relays[1]
+	if far.ID != "far" || far.Online || far.Sees[0].ID != d1 || far.Sees[0].RSSI != -80 || far.Sees[0].HeldBy != "test" {
+		t.Errorf("far: %+v", far)
+	}
+	if local.ID != "test" || !local.Online || local.Version != "v9" || len(local.Displays) != 2 {
+		t.Errorf("test: %+v", local)
+	}
+}

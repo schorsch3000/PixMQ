@@ -470,3 +470,16 @@ ul.plain { margin: 0; padding-left: 1.1rem; }
 .progress { height: 10px; border-radius: 5px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
 .progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--info), var(--accent)); transition: width 0.8s linear; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+/* relays */
+.relay-card h4 { margin: 0.6rem 0 0.2rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.relay-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.relay-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem 0.75rem; align-items: center; font-size: 0.9rem; }
+.relay-list li > .muted { grid-column: 1 / -1; font-size: 0.8rem; }
+.relay-list a { display: inline-flex; align-items: center; gap: 0.4rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.signal { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.bars span { width: 3px; background: var(--line-2); border-radius: 1px; }
+.bars span:nth-child(1) { height: 25%; } .bars span:nth-child(2) { height: 50%; }
+.bars span:nth-child(3) { height: 75%; } .bars span:nth-child(4) { height: 100%; }
+.bars span.on { background: var(--accent); }

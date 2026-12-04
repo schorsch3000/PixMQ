@@ -86,11 +86,14 @@ type Bus struct {
 	mu      sync.Mutex
 	devices map[string]*Device
 	offline map[string]bool // relays whose status says offline
+	relays  map[string]Relay
+	seen    map[string]map[string]Seen // device ID -> relay ID -> last seen
 }
 
 // NewBus creates the device layer. prefix is the topic prefix, e.g. "pixmq".
 func NewBus(t Transport, prefix string, log *slog.Logger) *Bus {
-	return &Bus{t: t, prefix: prefix, log: log, devices: map[string]*Device{}, offline: map[string]bool{}}
+	return &Bus{t: t, prefix: prefix, log: log, devices: map[string]*Device{}, offline: map[string]bool{},
+		relays: map[string]Relay{}, seen: map[string]map[string]Seen{}}
 }
 
 // OnConnection registers a function that is called when a display connects
@@ -129,6 +132,9 @@ func (b *Bus) Start() error {
 	if err := b.t.Subscribe(b.prefix+"/relay/+/status", b.handleRelayStatus); err != nil {
 		return fmt.Errorf("subscribe relay status: %w", err)
 	}
+	if err := b.t.Subscribe(b.prefix+"/device/+/seen/+", b.handleSeen); err != nil {
+		return fmt.Errorf("subscribe seen: %w", err)
+	}
 	return nil
 }
 
@@ -140,14 +146,18 @@ func (b *Bus) handleRelayStatus(topic string, payload []byte) {
 	if len(parts) != 3 {
 		return
 	}
-	var s struct {
-		Online bool `json:"online"`
-	}
+	var s Relay
 	if len(payload) > 0 && json.Unmarshal(payload, &s) != nil {
 		return
 	}
 	b.mu.Lock()
 	b.offline[parts[1]] = !s.Online
+	if len(payload) == 0 {
+		delete(b.relays, parts[1])
+	} else {
+		s.ID, s.Updated = parts[1], time.Now()
+		b.relays[parts[1]] = s
+	}
 	devices := make([]*Device, 0, len(b.devices))
 	for _, d := range b.devices {
 		devices = append(devices, d)
@@ -542,4 +552,63 @@ func (d *Device) drain() {
 			return
 		}
 	}
+}
+
+// Relay is a relay's pixmq/relay/<id>/status.
+type Relay struct {
+	ID      string    `json:"id"`
+	Online  bool      `json:"online"`
+	Version string    `json:"version,omitempty"`
+	Adapter string    `json:"adapter,omitempty"`
+	Updated time.Time `json:"updated"` // when this Juggler got the status
+}
+
+// Seen is what a relay last saw of a display while scanning
+// (pixmq/device/<id>/seen/<relay>).
+type Seen struct {
+	RSSI int       `json:"rssi"`
+	At   time.Time `json:"at"`
+}
+
+func (b *Bus) handleSeen(topic string, payload []byte) {
+	parts := strings.Split(strings.TrimPrefix(topic, b.prefix+"/"), "/")
+	if len(parts) != 4 {
+		return
+	}
+	var s Seen
+	if len(payload) > 0 && json.Unmarshal(payload, &s) != nil {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(payload) == 0 {
+		delete(b.seen[parts[1]], parts[3])
+		return
+	}
+	if b.seen[parts[1]] == nil {
+		b.seen[parts[1]] = map[string]Seen{}
+	}
+	b.seen[parts[1]][parts[3]] = s
+}
+
+// Relays returns the relays known from their status topics.
+func (b *Bus) Relays() []Relay {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]Relay, 0, len(b.relays))
+	for _, r := range b.relays {
+		out = append(out, r)
+	}
+	return out
+}
+
+// SeenBy returns which relays saw a display while scanning, and how well.
+func (b *Bus) SeenBy(deviceID string) map[string]Seen {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := map[string]Seen{}
+	for r, s := range b.seen[deviceID] {
+		out[r] = s
+	}
+	return out
 }

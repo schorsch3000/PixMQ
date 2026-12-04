@@ -5,8 +5,9 @@
 - **Several relays** in range of the same display work together: only the
   relay holding a display answers for it and publishes its status, a free
   display goes to the relay with the best signal, displays of a stopped or
-  dead relay move to another one within about half a minute, and the
-  Juggler treats the displays of an offline relay as disconnected.
+  stopped relay move to another one within about half a minute, and the
+  Juggler treats the displays of an offline relay as disconnected. A
+  restarted relay takes over the connections BlueZ kept for it.
 - `-broker` / `PIXMQ_BROKER` accept a bare host or `host:port` (port 1883
   by default). An address the MQTT library cannot use is an error at start;
   before, the programs retried it forever without a word.

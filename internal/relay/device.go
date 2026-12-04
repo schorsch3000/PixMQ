@@ -250,6 +250,11 @@ func (r *Relay) seen(res bluetooth.ScanResult) {
 		r.publishInfoLocked(d)
 	}
 
+	if res.RSSI == 0 {
+		// BlueZ' cached entry of a display it is still connected to, e.g.
+		// one a crashed relay left: no measurement
+		return
+	}
 	if d.rssiAvg == 0 {
 		d.rssiAvg = float64(res.RSSI)
 	} else {

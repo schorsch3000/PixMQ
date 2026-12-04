@@ -394,7 +394,11 @@ rules (`internal/relay/peers.go`):
   connection animation.
 - **A relay that dies** leaves `connected: true` in the status of its
   displays; its last will (`online: false`) tells the others and the
-  Juggler that the displays are free.
+  Juggler that it no longer serves them. But BlueZ keeps the connections
+  of a dead relay process, so the displays stay on that adapter (and do
+  not advertise) until the relay is restarted (systemd and Docker Compose
+  restart it): the new process corrects the left over status and takes
+  over the existing connection within seconds, without a new connect.
 
 Not measured yet: the group trigger across relays. The Juggler sends the
 triggers to all members at once; if LAN latency is not good enough, a

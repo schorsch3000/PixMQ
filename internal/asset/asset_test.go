@@ -3,6 +3,7 @@ package asset
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
@@ -50,5 +51,19 @@ func TestStore(t *testing.T) {
 	}
 	if _, err := s.Get("../../etc/passwd"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("path in id: %v", err)
+	}
+}
+
+func TestFileRoot(t *testing.T) {
+	dir := t.TempDir()
+	os.MkdirAll(dir+"/assets", 0o755)
+	os.WriteFile(dir+"/assets/a.txt", []byte("hello"), 0o644)
+	f := NewFetcher(time.Second)
+	f.AllowFiles, f.FileRoot = true, dir
+	if b, err := f.Get(context.Background(), "file:///assets/a.txt"); err != nil || string(b) != "hello" {
+		t.Errorf("got %q, %v", b, err)
+	}
+	if _, err := f.Get(context.Background(), "file:///../../etc/passwd"); err == nil {
+		t.Error("read outside the root")
 	}
 }

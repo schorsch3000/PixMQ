@@ -61,6 +61,7 @@ type Config struct {
 	HTTPToken string // if set, the API requires "Authorization: Bearer <token>"
 	DataDir   string // uploaded images; empty: no uploads
 	WebDir    string // serve the web interface from here; empty: the built-in one
+	FileRoot  string // file URLs are read below this directory; empty: "/"
 }
 
 // Juggler is the running Juggler.
@@ -112,6 +113,7 @@ type Juggler struct {
 func New(cfg Config, log *slog.Logger) *Juggler {
 	assets := asset.NewFetcher(15 * time.Second)
 	assets.AllowFiles = cfg.AllowFileURLs
+	assets.FileRoot = cfg.FileRoot
 	return &Juggler{
 		cfg:           cfg,
 		log:           log,

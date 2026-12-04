@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -28,6 +29,9 @@ type Fetcher struct {
 	// AllowFiles enables file URLs. Off by default: anyone who may write
 	// the config could otherwise make the Juggler read local files.
 	AllowFiles bool
+	// FileRoot is the directory file URLs are read below: file:///a/b.png
+	// is FileRoot/a/b.png. Empty: "/".
+	FileRoot string
 
 	// Store resolves "asset:<id>" URLs of uploaded images; nil: none.
 	Store *Store
@@ -68,7 +72,11 @@ func (f *Fetcher) Get(ctx context.Context, rawURL string) ([]byte, error) {
 		if !f.AllowFiles {
 			return nil, fmt.Errorf("file URLs are not enabled")
 		}
-		return os.ReadFile(u.Path)
+		root := f.FileRoot
+		if root == "" {
+			root = "/"
+		}
+		return os.ReadFile(filepath.Join(root, filepath.Clean("/"+u.Path)))
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
 		return nil, fmt.Errorf("unsupported URL scheme %q", u.Scheme)

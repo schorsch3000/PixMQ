@@ -67,7 +67,9 @@ Settings come from `/etc/pixmq/pixmq.env` or flags (`-help`): broker URL and
 credentials, topic prefix (default `pixmq`), relay ID (default: host name),
 Bluetooth adapter, Home Assistant prefix (default `homeassistant`, empty
 disables discovery), `TZ` for clocks. The Juggler loads asset URLs over http
-and https; `-allow-file-urls` also allows `file://`.
+and https; `-allow-file-urls` also allows `file://`, read below `-file-root`
+(`PIXMQ_FILE_ROOT`, default `/`): with `-file-root /srv/pixmq`,
+`file:///assets/a.png` is `/srv/pixmq/assets/a.png`.
 
 Displays need no pairing. Within a minute after the relay starts they show
 up as `pixmq/device/idm-xxxxxx/...` (the last 6 hex digits of the address,

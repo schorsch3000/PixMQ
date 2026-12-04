@@ -25,6 +25,7 @@
 - **Transitions overlap the items**: a transition is centred on the change
   of items and animations on both sides keep playing through it, instead of
   freezing the last and first frames.
+- `-file-root` / `PIXMQ_FILE_ROOT`: the directory `file://` URLs are read below.
 - `-web-dir` / `PIXMQ_WEB_DIR` serves the interface from a directory, for
   working on it without rebuilding.
 

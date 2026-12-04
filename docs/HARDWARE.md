@@ -141,6 +141,25 @@ come and go.
 The Juggler retries a failed scene after 30 s, 1 min, 2 min, ... up to
 10 min, because every attempt freezes the display.
 
+## Storage
+
+Measured on 2026-12-04 with `IDM-D2206F` (firmware 4.15), 12 different
+random GIFs stored as one scene through the Juggler:
+
+| Per slot | Total   | Stored in | Result                                  |
+| -------- | ------- | --------- | --------------------------------------- |
+| 93 KB    | 1.1 MB  | 3 min 40 s | accepted                               |
+| 186 KB   | 2.2 MB  | 7 min 27 s | accepted                               |
+| 320 KB   | 3.85 MB | ~16 min   | accepted (a 1024 frame GIF per slot)    |
+
+- **At least 3.85 MB fit, at least 320 KB per slot.** No "no space" answer
+  so far. More was not measured: storing it would freeze the display for
+  half an hour, far beyond any useful scene.
+- **Stored items survive a power cycle.** After unplugging the display
+  with 12 × 93 KB stored, storing the same scene again took 14 s: every
+  item was recognised after its first chunk (dedup), so all 12 were still
+  there.
+
 ## Reboots
 
 - Both displays rebooted during slot tests (link lost with `btmon`

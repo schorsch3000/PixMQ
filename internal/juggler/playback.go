@@ -368,6 +368,16 @@ func (j *Juggler) apply(p *player) error {
 	for _, item := range ready[0].items {
 		total += len(item.Data)
 	}
+	// large scenes take longer than applyTimeout to upload (about 4 KB/s);
+	// members on one adapter may share its speed
+	all := 0
+	for _, m := range ready {
+		for _, item := range m.items {
+			all += len(item.Data)
+		}
+	}
+	ctx, cancel = context.WithTimeout(context.Background(), applyTimeout+2*scene.EstimateUpload(all))
+	defer cancel()
 	if d := scene.EstimateUpload(total); d > slowUpload {
 		state.Warning = fmt.Sprintf("storing this scene (%d KB) takes about %.0f s, the display freezes meanwhile; max_kb in the device config shrinks animations",
 			total/1024, d.Seconds())

@@ -407,10 +407,8 @@ scheduled send time on the relays (NTP) is the fallback.
 ## Open questions
 
 1. How many displays one adapter can hold (two work).
-2. Storage capacity of the slots, and whether stored items survive a power
-   cycle.
-3. Behaviour on 16x16 and 64x64 panels; only 32x32 tested so far.
-4. MQTT broker must have persistence enabled (Mosquitto: `persistence true`),
+2. Behaviour on 16x16 and 64x64 panels; only 32x32 tested so far.
+3. MQTT broker must have persistence enabled (Mosquitto: `persistence true`),
    otherwise all config is lost on a broker restart. An export/import tool
    for `pixmq/config/#` is cheap insurance.
 

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Scenes larger than about 2.5 MB could not be stored: the upload ran into
+  a fixed 10 minute limit. The limit now grows with the upload time.
 - **Several relays** in range of the same display work together: only the
   relay holding a display answers for it and publishes its status, a free
   display goes to the relay with the best signal, displays of a stopped or

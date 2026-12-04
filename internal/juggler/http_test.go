@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/schorsch3000/PixMQ/internal/asset"
 	"github.com/schorsch3000/PixMQ/internal/idm"
@@ -259,4 +260,56 @@ func TestHTTPAssetMeta(t *testing.T) {
 	if code, body := call(t, srv, "PUT", "/api/v1/assets/"+up.ID+"/name", "text/plain", []byte("sky")); code != http.StatusOK || !strings.Contains(body, `"name":"sky"`) {
 		t.Errorf("rename: %d %s", code, body)
 	}
+}
+
+func TestCalibration(t *testing.T) {
+	e := start(t)
+	srv := startHTTP(t, e, "")
+	call(t, srv, "PUT", "/api/v1/config/scene/s1", "", []byte(`{"v":1,"items":[{"type":"image","url":"red.png","duration":"5s"}]}`))
+	call(t, srv, "PUT", "/api/v1/config/screen/"+d1, "", []byte(`{"v":1,"mode":"scene","scene":"s1"}`))
+	e.stored(d1, 5)
+	uploads := len(e.displays[d1].Uploads())
+
+	// the test card with the values being tried, white in the top left
+	if code, body := call(t, srv, "POST", "/api/v1/devices/"+d1+"/calibrate", "", []byte(`{"white_balance":[255,128,0],"gamma":1}`)); code != http.StatusOK {
+		t.Fatalf("calibrate: %d %s", code, body)
+	}
+	shown := e.displays[d1].Slots()[idm.IndexShowNow]
+	if got := colorOf(t, shown, 0, 0); got != (color.RGBA{255, 128, 0, 255}) {
+		t.Errorf("white shows as %v, want 255,128,0", got)
+	}
+	// the screen pauses: a new scene is not stored meanwhile
+	call(t, srv, "PUT", "/api/v1/config/scene/s1", "", []byte(`{"v":1,"items":[{"type":"image","url":"red.png","duration":"10s"}]}`))
+	time.Sleep(100 * time.Millisecond)
+	if n := len(e.displays[d1].Uploads()); n != uploads+1 {
+		t.Errorf("%d uploads during calibration, want only the test card", n-uploads)
+	}
+
+	// done: the screen takes over again
+	if code, _ := call(t, srv, "DELETE", "/api/v1/devices/"+d1+"/calibrate", "", nil); code != http.StatusNoContent {
+		t.Errorf("end: %d", code)
+	}
+	e.stored(d1, 10)
+	if code, _ := call(t, srv, "DELETE", "/api/v1/devices/"+d1+"/calibrate", "", nil); code != http.StatusNotFound {
+		t.Errorf("end twice: %d", code)
+	}
+
+	// a saved white balance applies to what the display stores
+	call(t, srv, "PUT", "/api/v1/config/device/"+d1, "", []byte(`{"v":1,"white_balance":[128,255,255],"gamma":1}`))
+	e.waitFor("the corrected red", func() bool {
+		u, ok := e.displays[d1].Slots()[0]
+		return ok && colorOf(t, u, 3, 3) == color.RGBA{128, 0, 0, 255}
+	})
+}
+
+func TestCalibrationEndsByItself(t *testing.T) {
+	e := start(t)
+	srv := startHTTP(t, e, "")
+	old := calibrateIdle
+	calibrateIdle = 50 * time.Millisecond
+	defer func() { calibrateIdle = old }()
+	call(t, srv, "PUT", "/api/v1/config/screen/"+d1, "", []byte(`{"v":1,"mode":"interactive"}`))
+	e.waitFor("interactive", func() bool { return e.state(d1)["mode"] == "interactive" })
+	call(t, srv, "POST", "/api/v1/devices/"+d1+"/calibrate", "", []byte(`{"white_balance":[255,255,255]}`))
+	e.waitFor("the calibration to end", func() bool { return !e.j.calibrating(d1) })
 }

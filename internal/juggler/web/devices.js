@@ -1,6 +1,7 @@
 // Displays: what the relays found, and the per-display settings.
 
-import { h, icon, mount, run, field, select, toggle, confirmDialog, ago } from './lib.js';
+import { h, icon, mount, api, run, toast, field, select, toggle, confirmDialog, ago, debounce, pixels, thumb } from './lib.js';
+import { pickAsset } from './assets.js';
 import { store, subscribe, saveConfig, deviceName, controllingGroup, screenName } from './store.js';
 
 // advertisement reads firmware and panel type from the manufacturer data
@@ -80,6 +81,8 @@ export function devicePage(root, id) {
     set('enabled', on ? undefined : false);
   }, 'Connected by the relays');
 
+  const colours = colourPanel(id, doc, () => { dirty = false; saveBtn.disabled = true; });
+
   mount(root,
     h('div.page-head',
       h('a.back', { href: '#/displays', 'aria-label': 'All displays' }, icon('back')),
@@ -91,17 +94,133 @@ export function devicePage(root, id) {
         field('Name', h('input', { value: doc.name || '', placeholder: id, oninput: (e) => set('name', e.target.value.trim()) }), 'Shown here and in Home Assistant.'),
         field('Rotation', select([[0, '0°'], [90, '90° clockwise'], [180, '180°'], [270, '270° clockwise']].map(([v, t]) => [String(v), t]), String(doc.rotation || 0),
           { onchange: (e) => set('rotation', +e.target.value || undefined) }), 'How every picture is turned, for displays hanging sideways.'),
-        field('Colour correction (gamma)', h('input', { type: 'number', step: 0.1, min: 1, max: 4, value: doc.gamma ?? '', placeholder: '2.2', oninput: (e) => set('gamma', e.target.value === '' ? undefined : +e.target.value) }),
-          '2.2 by default; 1 turns it off.'),
         field('Largest upload (KB)', h('input', { type: 'number', min: 0, step: 4, value: doc.max_kb ?? '', placeholder: 'no limit', oninput: (e) => set('max_kb', e.target.value === '' ? undefined : +e.target.value) }),
           'Bigger animations lose every second frame until they fit. Uploads run at about 4 KB/s and freeze the display meanwhile.'),
         field('Panel size', h('input', { type: 'number', value: doc.size ?? '', placeholder: 'from the display', oninput: (e) => set('size', e.target.value === '' ? undefined : +e.target.value) }),
           'Filled in from the display; change only if it is wrong.'),
         h('div.field', h('span.label', 'Relay'), enabled)),
-      h('section.panel', h('h2', 'Display'), facts)));
+      h('section.panel', h('h2', 'Display'), facts)),
+    colours.el);
   renderFacts();
   const unsub = subscribe(renderFacts);
   const beforeUnload = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', beforeUnload);
-  return () => { unsub(); window.removeEventListener('beforeunload', beforeUnload); };
+  return () => { unsub(); window.removeEventListener('beforeunload', beforeUnload); colours.stop(); };
+}
+
+// Colour calibration: white balance and gamma, tried live on the display.
+
+const PRESETS = [
+  ['None', [255, 255, 255]],
+  ['Typical LED strip', [255, 176, 240]],
+  ['Typical pixel string', [255, 224, 140]],
+  ['Less blue', [255, 235, 200]],
+];
+const CHANNELS = [['Red', '#ff5d73'], ['Green', '#3ddc97'], ['Blue', '#59a8ff']];
+
+function colourPanel(id, doc, onSaved) {
+  const saved = () => ({ wb: [...(store.config.device[id]?.white_balance || [255, 255, 255])], gamma: store.config.device[id]?.gamma ?? 2.2 });
+  let wb = [...(doc.white_balance || [255, 255, 255])];
+  let gamma = doc.gamma ?? 2.2;
+  let url = '';
+  let active = false;
+  const [w] = [store.devices.find((d) => d.id === id)?.size || doc.size || 32];
+
+  const status = h('p.hint');
+  const reference = pixels({ class: 'calib-ref' });
+  const loadReference = async () => {
+    try {
+      const blob = url ? await api('GET', '/assets/' + url.slice(6)) : await api('GET', '/testcard?size=' + w);
+      reference.src = URL.createObjectURL(blob);
+    } catch (e) { toast(e.message, 'error'); }
+  };
+
+  const send = async () => {
+    try {
+      await api('POST', `/devices/${encodeURIComponent(id)}/calibrate`, { white_balance: wb, gamma, url });
+      active = true;
+      status.textContent = 'The display shows the picture with these values. Compare it with the one here, then save or cancel.';
+      buttons();
+    } catch (e) {
+      toast(e.message, 'error');
+    }
+  };
+  const sendSoon = debounce(send, 250);
+  const end = async () => {
+    if (!active) return;
+    active = false;
+    await api('DELETE', `/devices/${encodeURIComponent(id)}/calibrate`).catch(() => {});
+    status.textContent = '';
+    buttons();
+  };
+
+  const sliders = h('div.calib-sliders');
+  const renderSliders = () => mount(sliders,
+    CHANNELS.map(([name, col], i) => h('label.calib-slider',
+      h('span.label', name),
+      h('input', { type: 'range', min: 0, max: 255, value: wb[i], style: { accentColor: col }, oninput: (e) => { wb[i] = +e.target.value; out[i].textContent = wb[i]; changed(); } }),
+      out[i] = h('output', wb[i]))),
+    h('label.calib-slider',
+      h('span.label', 'Gamma'),
+      h('input', { type: 'range', min: 1, max: 3, step: 0.1, value: gamma, oninput: (e) => { gamma = +e.target.value; gOut.textContent = gamma.toFixed(1); changed(); } }),
+      gOut = h('output', gamma.toFixed(1))));
+  const out = [];
+  let gOut;
+  const changed = () => {
+    doc.white_balance = wb.every((v) => v === 255) ? undefined : [...wb];
+    if (doc.white_balance === undefined) delete doc.white_balance;
+    if (gamma === 2.2) delete doc.gamma; else doc.gamma = gamma;
+    sendSoon();
+  };
+
+  const actions = h('div.row.wrap');
+  const buttons = () => mount(actions,
+    active
+      ? [h('button.primary', { type: 'button', onclick: save }, 'Save'), h('button', { type: 'button', onclick: cancel }, 'Cancel')]
+      : h('button.primary', { type: 'button', onclick: send }, icon('play'), 'Show on the display'));
+  const save = async () => {
+    await run(() => saveConfig('device', id, doc), 'Saved');
+    await end();
+    onSaved();
+  };
+  const cancel = async () => {
+    const s = saved();
+    wb = s.wb; gamma = s.gamma;
+    if (s.wb.every((v) => v === 255)) delete doc.white_balance; else doc.white_balance = [...s.wb];
+    if (s.gamma === 2.2) delete doc.gamma; else doc.gamma = s.gamma;
+    renderSliders();
+    await end();
+  };
+
+  const pictureChoice = h('div.row.wrap',
+    h('button', { type: 'button', onclick: () => { url = ''; loadReference(); if (active) send(); } }, 'Test card'),
+    h('button', { type: 'button', onclick: async () => { const u = await pickAsset(); if (u) { url = u; loadReference(); if (active) send(); } } }, icon('image'), 'Your own picture'));
+
+  renderSliders();
+  buttons();
+  loadReference();
+  const el = h('section.panel.calibration',
+    h('h2', 'Colours'),
+    h('p.hint', 'Many panels show white bluish: their green and blue LEDs are brighter than the red ones. Lower green and blue until white and skin tones look right next to your monitor, then the other colours follow.'),
+    h('div.calib-layout',
+      h('div.calib-picture', h('div.preview-frame', reference), h('p.hint', 'How it should look'), pictureChoice),
+      h('div.calib-controls',
+        sliders,
+        h('div.chips', h('span.hint', 'Starting points:'), PRESETS.map(([name, v]) =>
+          h('button.chip', { type: 'button', onclick: () => { wb = [...v]; renderSliders(); changed(); } }, name))),
+        actions,
+        status)));
+
+  const leave = () => {
+    if (active) fetch(`/api/v1/devices/${encodeURIComponent(id)}/calibrate`, { method: 'DELETE', keepalive: true, headers: tokenHeader() });
+  };
+  window.addEventListener('beforeunload', leave);
+  return { el, stop: () => { window.removeEventListener('beforeunload', leave); if (active) end(); } };
+}
+
+function tokenHeader() {
+  try {
+    const t = localStorage.getItem('pixmq-token');
+    return t ? { Authorization: 'Bearer ' + t } : {};
+  } catch { return {}; }
 }

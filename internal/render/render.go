@@ -292,18 +292,34 @@ const DefaultGamma = 2.2
 // Without correction mid tones look washed out. gamma 1 leaves the media
 // unchanged.
 func Gamma(m *Media, gamma float64) *Media {
-	if gamma == 1 || gamma <= 0 {
+	return Correct(m, gamma, NoWhiteBalance)
+}
+
+// NoWhiteBalance leaves the channels as they are.
+var NoWhiteBalance = [3]float64{1, 1, 1}
+
+// Correct adjusts the colours for the LEDs: each channel is scaled by its
+// white balance factor (0 to 1; the green and blue LEDs of many panels are
+// brighter than the red ones, so white looks bluish), then gamma corrected.
+func Correct(m *Media, gamma float64, wb [3]float64) *Media {
+	if gamma <= 0 {
+		gamma = 1
+	}
+	if gamma == 1 && wb == NoWhiteBalance {
 		return m
 	}
-	var table [256]uint8
-	for i := range table {
-		table[i] = uint8(math.Round(255 * math.Pow(float64(i)/255, gamma)))
+	var tables [3][256]uint8
+	for c := range tables {
+		f := min(max(wb[c], 0), 1)
+		for i := range tables[c] {
+			tables[c][i] = uint8(math.Round(255 * math.Pow(float64(i)/255*f, gamma)))
+		}
 	}
 	out := &Media{}
 	for _, f := range m.Frames {
 		img := clone(f.Image)
 		for i := 0; i+3 < len(img.Pix); i += 4 {
-			img.Pix[i], img.Pix[i+1], img.Pix[i+2] = table[img.Pix[i]], table[img.Pix[i+1]], table[img.Pix[i+2]]
+			img.Pix[i], img.Pix[i+1], img.Pix[i+2] = tables[0][img.Pix[i]], tables[1][img.Pix[i+1]], tables[2][img.Pix[i+2]]
 		}
 		out.Frames = append(out.Frames, Frame{Image: img, Delay: f.Delay})
 	}

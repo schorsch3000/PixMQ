@@ -286,7 +286,7 @@ func frameFor(composed *render.Media, m *member, groupType string) (upload, erro
 	if err != nil {
 		return upload{}, err
 	}
-	u, err := scene.EncodeLimited(render.Gamma(media, t.Gamma), t)
+	u, err := scene.EncodeLimited(t.Correct(media), t)
 	return upload{kind: u.Type, data: u.Data}, err
 }
 

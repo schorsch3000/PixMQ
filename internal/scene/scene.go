@@ -155,7 +155,10 @@ type Target struct {
 	Crop     image.Rectangle // empty: the whole canvas
 	Rotation int             // degrees clockwise, applied to every frame
 	Gamma    float64         // colour correction, 0 or 1 for none
-	MaxBytes int             // animations are shrunk to this size, 0: no limit
+	// WhiteBalance scales red, green and blue (0 to 1) before the gamma
+	// correction; zero: none
+	WhiteBalance [3]float64
+	MaxBytes     int // animations are shrunk to this size, 0: no limit
 }
 
 // Fetch returns the bytes of an asset URL.
@@ -302,7 +305,16 @@ func finish(media *render.Media, t Target) (*render.Media, error) {
 	if err != nil {
 		return nil, err
 	}
-	return render.Gamma(media, t.Gamma), nil
+	return t.Correct(media), nil
+}
+
+// Correct applies the target's white balance and gamma correction.
+func (t Target) Correct(media *render.Media) *render.Media {
+	wb := t.WhiteBalance
+	if wb == [3]float64{} {
+		wb = render.NoWhiteBalance
+	}
+	return render.Correct(media, t.Gamma, wb)
 }
 
 // Upload is a rendered item, encoded for the display.

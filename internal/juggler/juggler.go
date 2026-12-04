@@ -84,6 +84,7 @@ type Juggler struct {
 	slots         map[string]*slotState // by device ID
 	canvases      map[string]*canvas.Canvas
 	pictures      map[string]*render.Media // by screen ID: what interactive mode shows
+	calibrations  map[string]*time.Timer   // by device ID: shows a calibration picture, ends when the timer fires
 	drawQueue     map[string][]canvas.Op   // by screen ID, not applied yet
 
 	snapshots   map[string]slotSnapshot // by device ID, saved slot knowledge
@@ -120,6 +121,7 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 		slots:         map[string]*slotState{},
 		canvases:      map[string]*canvas.Canvas{},
 		pictures:      map[string]*render.Media{},
+		calibrations:  map[string]*time.Timer{},
 		drawQueue:     map[string][]canvas.Op{},
 		discoveryWake: make(chan struct{}, 1),
 		snapshots:     map[string]slotSnapshot{},

@@ -301,7 +301,7 @@ func (j *Juggler) apply(p *player) error {
 	var names []string
 	for _, m := range members {
 		// the bootstrap kicks again once the display is there and its size known
-		if m.d.Connected() && m.target.Width > 0 && m.target.Height > 0 {
+		if m.d.Connected() && m.target.Width > 0 && m.target.Height > 0 && !j.calibrating(m.d.ID) {
 			ready = append(ready, m)
 			names = append(names, m.d.ID)
 		}
@@ -464,6 +464,7 @@ func (j *Juggler) targetLocked(deviceID string, width, height int) scene.Target 
 	if gamma, ok := dc["gamma"].(float64); ok {
 		t.Gamma = gamma
 	}
+	t.WhiteBalance = whiteBalance(dc["white_balance"])
 	if kb, ok := dc["max_kb"].(float64); ok && kb > 0 {
 		t.MaxBytes = int(kb * 1024)
 	}
@@ -568,4 +569,22 @@ func (j *Juggler) publishState(p *player, s screenState) {
 		j.mu.Unlock()
 		j.publish(j.topic("screen", p.screen, "state"), true, s)
 	}
+}
+
+// whiteBalance reads "white_balance" of a device config: [r, g, b], each 0
+// to 255 (255: unchanged). Anything else means none.
+func whiteBalance(v any) [3]float64 {
+	list, ok := v.([]any)
+	if !ok || len(list) != 3 {
+		return [3]float64{}
+	}
+	var wb [3]float64
+	for i, x := range list {
+		f, ok := x.(float64)
+		if !ok || f < 0 || f > 255 {
+			return [3]float64{}
+		}
+		wb[i] = f / 255
+	}
+	return wb
 }

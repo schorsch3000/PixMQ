@@ -12,6 +12,9 @@
 - HTTP API: previews of screens and of unsaved scenes as GIFs
   (`/screens/{id}/preview`, `/preview`), `/media`, `/info`, names and metadata of
   uploaded images, and which images are in use.
+- **White balance** per display (`white_balance` in the device config),
+  applied before the gamma correction, and a calibration in the web
+  interface: the display shows a test card with the values being tried.
 - `-web-dir` / `PIXMQ_WEB_DIR` serves the interface from a directory, for
   working on it without rebuilding.
 

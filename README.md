@@ -89,8 +89,10 @@ does:
   last, and whether the scene is stored in the displays or played live.
 - **Groups**: members, mirror or tiled, and the tiled layout by dragging
   the displays into place.
-- **Displays**: status, firmware, name, rotation, colour correction, upload
-  limit, and disabling a display for the official app.
+- **Displays**: status, firmware, name, rotation, upload limit, disabling a
+  display for the official app, and **colour calibration**: sliders for
+  red, green, blue and gamma that the display shows live on a test card (or
+  your own picture) while you compare it with the monitor.
 - **Images**: upload by drag and drop, rename, see what is in use, and
   delete the drawings no screen needs any more.
 
@@ -119,6 +121,7 @@ An empty retained message deletes a document.
 | `size` | panel size; filled in by the Juggler from the display |
 | `rotation` | `0`, `90`, `180`, `270`: degrees clockwise every picture is turned |
 | `gamma` | colour correction, default `2.2`, `1` turns it off |
+| `white_balance` | `[r, g, b]`, each 0 to 255: scales the channels before the gamma correction. Many panels show white bluish (green and blue LEDs brighter than red), e.g. `[255, 176, 240]`; easiest set with the calibration in the web interface |
 | `max_kb` | largest upload in KB: bigger animations lose every second frame until they fit (same length, less smooth); uploads run at about 4 KB/s and freeze the display |
 | `enabled` | `false`: the relay disconnects the display and leaves it alone, e.g. to use the official app |
 
@@ -293,6 +296,8 @@ the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
 | `GET /api/v1/screens/{id}/preview` | what the screen shows, as a GIF (its scene, or the picture of interactive mode) |
 | `POST /api/v1/preview` | a scene document (body) rendered as a GIF, on the canvas of `?screen=<id>` or `?size=<w>x<h>` (default 32x32); items are cut after 8 s, without colour correction |
 | `GET /api/v1/media?url=…` | size, frame count and loop length (`duration_ms`) of a picture, as the Juggler decodes it |
+| `POST /api/v1/devices/{id}/calibrate` | shows the test card (or `url`) with `{"white_balance": [r, g, b], "gamma": 2.2}` on the display; its screen pauses until `DELETE` on the same path, or 5 minutes after the last call |
+| `GET /api/v1/testcard?size=32` | the calibration test card, uncorrected (PNG) |
 | `GET /api/v1/info` | version, transition effects and what this Juggler allows, for the web interface |
 
 ```sh

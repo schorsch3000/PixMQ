@@ -105,7 +105,7 @@ func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members [
 		now := renderAt
 		uploads := map[*member]scene.Upload{}
 		for _, m := range members {
-			if !m.d.Connected() {
+			if !m.d.Connected() || j.calibrating(m.d.ID) {
 				continue
 			}
 			current, showing := m.d.Slot(idm.IndexShowNow)

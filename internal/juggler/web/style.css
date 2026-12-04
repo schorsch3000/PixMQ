@@ -431,3 +431,13 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-
 .item-actions .play.on { color: var(--accent); background: var(--accent-soft); }
 .solo-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.4rem 0.4rem 0.7rem; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 0.88rem; font-weight: 600; }
 .solo-bar button { margin-left: auto; }
+
+/* colour calibration */
+.calibration { margin-top: 1.25rem; }
+.calib-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+@media (max-width: 700px) { .calib-layout { grid-template-columns: 1fr; } }
+.calib-picture .preview-frame { width: 100%; }
+.calib-sliders { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 0.75rem; }
+.calib-slider { display: grid; grid-template-columns: 5rem 1fr 3rem; align-items: center; gap: 0.75rem; }
+.calib-slider .label { font-size: 0.8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.calib-slider output { font-variant-numeric: tabular-nums; text-align: right; }

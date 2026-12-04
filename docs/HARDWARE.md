@@ -160,6 +160,15 @@ random GIFs stored as one scene through the Juggler:
   item was recognised after its first chunk (dedup), so all 12 were still
   there.
 
+## Colours
+
+- Gamma 2.2 looks much better than no correction (compared by eye on
+  2026-12-01).
+- Even with gamma, pictures look bluish next to a monitor: the green and
+  blue LEDs are brighter than the red ones. Calibrated by eye with the web
+  interface on 2026-12-04, both displays (firmware 4.15) look right with
+  `"white_balance": [255, 224, 192]` (green 88 %, blue 75 %).
+
 ## Reboots
 
 - Both displays rebooted during slot tests (link lost with `btmon`

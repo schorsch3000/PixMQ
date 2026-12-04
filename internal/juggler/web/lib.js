@@ -321,7 +321,16 @@ export function toggle(checked, onchange, label) {
     label && h('span', label));
 }
 
-// pixels is an upscaled, crisp image of a display picture.
+// pixels is an upscaled, crisp display picture with thin black lines
+// between the pixels, like the LED panels. Set its src like an <img>.
 export function pixels(attrs = {}) {
-  return h('img.pixels', { alt: '', ...attrs });
+  const image = h('img', { alt: '' });
+  const el = h('div.led', attrs, image, h('div.led-grid'));
+  image.addEventListener('load', () => {
+    el.style.setProperty('--w', image.naturalWidth);
+    el.style.setProperty('--h', image.naturalHeight);
+    el.classList.add('ready');
+  });
+  Object.defineProperty(el, 'src', { get: () => image.src, set: (v) => { image.src = v; } });
+  return el;
 }

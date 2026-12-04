@@ -85,7 +85,8 @@ does:
   shapes, pictures, the layers and raw draw operations, each with a
   transition if you like.
 - **Scenes**: an editor for every item type with a live preview of the
-  unsaved scene, and whether it is stored in the displays or played live.
+  unsaved scene (or of one item, ▶), how long the loops of an animation
+  last, and whether the scene is stored in the displays or played live.
 - **Groups**: members, mirror or tiled, and the tiled layout by dragging
   the displays into place.
 - **Displays**: status, firmware, name, rotation, colour correction, upload
@@ -291,6 +292,7 @@ the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
 | `PUT /api/v1/assets/{id}/name` | rename an image (plain text body); `POST /api/v1/assets?name=…` names it on upload |
 | `GET /api/v1/screens/{id}/preview` | what the screen shows, as a GIF (its scene, or the picture of interactive mode) |
 | `POST /api/v1/preview` | a scene document (body) rendered as a GIF, on the canvas of `?screen=<id>` or `?size=<w>x<h>` (default 32x32); items are cut after 8 s, without colour correction |
+| `GET /api/v1/media?url=…` | size, frame count and loop length (`duration_ms`) of a picture, as the Juggler decodes it |
 | `GET /api/v1/info` | version, transition effects and what this Juggler allows, for the web interface |
 
 ```sh

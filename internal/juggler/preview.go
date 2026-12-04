@@ -183,6 +183,32 @@ func writeGIF(w http.ResponseWriter, m *render.Media) {
 	w.Write(data)
 }
 
+// httpMedia describes a picture a scene may use (?url=): its size, frames
+// and the length of one loop, as the Juggler decodes it.
+func (j *Juggler) httpMedia(w http.ResponseWriter, r *http.Request) {
+	url := r.URL.Query().Get("url")
+	if url == "" {
+		httpError(w, http.StatusBadRequest, "url missing")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), previewTimeout)
+	defer cancel()
+	data, err := j.fetch(ctx, url)
+	if err != nil {
+		httpError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	m, err := render.Decode(data)
+	if err != nil {
+		httpError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	b := m.Frames[0].Image.Bounds()
+	httpJSON(w, http.StatusOK, map[string]any{
+		"width": b.Dx(), "height": b.Dy(), "frames": len(m.Frames), "duration_ms": m.Duration().Milliseconds(),
+	})
+}
+
 // httpInfo tells the web interface what this Juggler supports.
 func (j *Juggler) httpInfo(w http.ResponseWriter, r *http.Request) {
 	httpJSON(w, http.StatusOK, map[string]any{

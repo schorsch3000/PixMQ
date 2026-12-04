@@ -5,9 +5,12 @@
 - **Web interface** at the Juggler's HTTP port: live pictures of all
   screens and their controls, a pixel painter and every draw operation for
   interactive mode, a scene editor with a live preview, the tiled layout of
-  groups by dragging, display settings and an image library.
+  groups by dragging, display settings and an image library. The scene
+  editor plays single items (a transition between its neighbours), shows
+  how long the loops of an animation last, and the previews show the dark
+  gaps between the LEDs.
 - HTTP API: previews of screens and of unsaved scenes as GIFs
-  (`/screens/{id}/preview`, `/preview`), `/info`, names and metadata of
+  (`/screens/{id}/preview`, `/preview`), `/media`, `/info`, names and metadata of
   uploaded images, and which images are in use.
 - `-web-dir` / `PIXMQ_WEB_DIR` serves the interface from a directory, for
   working on it without rebuilding.

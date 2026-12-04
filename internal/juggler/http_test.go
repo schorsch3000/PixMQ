@@ -227,6 +227,13 @@ func TestHTTPPreviewAndUI(t *testing.T) {
 		_, gr, _, _ := g.Image[0].At(3, 3).RGBA()
 		return gr>>8 == 255
 	})
+	up := testpattern.GIF(8, 4, 1)
+	_, body, _ = auth("POST", "/api/v1/assets", "image/gif", up)
+	var a struct{ URL string }
+	json.Unmarshal([]byte(body), &a)
+	if code, body, _ := auth("GET", "/api/v1/media?url="+a.URL, "", nil); code != http.StatusOK || !strings.Contains(body, `"frames":4`) || !strings.Contains(body, `"duration_ms":`) {
+		t.Errorf("media: %d %s", code, body)
+	}
 	if code, _, _ := auth("GET", "/api/v1/screens/nothing/preview", "", nil); code != http.StatusNotFound {
 		t.Errorf("unknown screen: %d", code)
 	}

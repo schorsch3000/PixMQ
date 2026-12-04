@@ -67,6 +67,7 @@ func (j *Juggler) httpHandler() http.Handler {
 	mux.HandleFunc("GET /api/v1/screens/{id}/preview", j.httpScreenPreview)
 	mux.HandleFunc("POST /api/v1/preview", j.httpPreview)
 	mux.HandleFunc("GET /api/v1/info", j.httpInfo)
+	mux.HandleFunc("GET /api/v1/media", j.httpMedia)
 	mux.HandleFunc("PUT /api/v1/assets/{id}/name", j.httpAssetRename)
 
 	ui := webHandler(j.cfg.WebDir)

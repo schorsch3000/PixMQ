@@ -12,7 +12,7 @@ import { drawStudio } from './draw.js';
 // state or config changes, and every minute (clocks).
 function preview(id, cls = '') {
   const [w, hh] = canvasSize(id);
-  const el = pixels({ class: cls, style: { aspectRatio: `${w} / ${hh}` } });
+  const el = pixels();
   const frame = h('div.preview-frame', { class: cls }, el);
   let key = '';
   let url = null;

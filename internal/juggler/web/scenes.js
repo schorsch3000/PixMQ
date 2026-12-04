@@ -17,6 +17,20 @@ const DURATIONS = ['5s', '10s', '15s', '20s', '30s', '1m', '2m', '5m', '10m'];
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const PLACEHOLDER = /\{\{(time|countdown):[^}]*\}\}/;
 
+// mediaInfo asks the Juggler about a picture: size, frames, loop length.
+const mediaCache = new Map();
+function mediaInfo(url) {
+  if (!url) return Promise.resolve(null);
+  if (!mediaCache.has(url)) mediaCache.set(url, api('GET', '/media?url=' + encodeURIComponent(url)).catch(() => null));
+  return mediaCache.get(url);
+}
+
+function fmtTime(ms) {
+  if (ms < 60000) return (Math.round(ms / 100) / 10).toString() + ' s';
+  const m = Math.floor(ms / 60000), sec = Math.round((ms % 60000) / 1000);
+  return `${m} min${sec ? ' ' + sec + ' s' : ''}`;
+}
+
 function usedBy(sceneID) {
   return Object.entries(store.config.screen).filter(([, c]) => c.mode !== 'interactive' && c.scene === sceneID).map(([id]) => id);
 }
@@ -121,6 +135,25 @@ function seconds(d) {
   return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) + (+m[4] || 0) / 1000;
 }
 
+// soloDoc is the scene of one item for the preview. A transition plays
+// between its neighbours, shortened so that it comes round quickly.
+function soloDoc(doc, i) {
+  const items = doc.items;
+  const it = items[i];
+  if (it.type !== 'transition') return { v: 1, items: [it] };
+  const near = (step) => {
+    for (let k = 1; k < items.length; k++) {
+      const c = items[(i + step * k + items.length * k) % items.length];
+      if (c.type !== 'transition') return c;
+    }
+    return null;
+  };
+  const prev = near(-1), next = near(1);
+  if (!prev || !next) return { v: 1, items: [it, ...(next ? [next] : [])] };
+  const short = (c, d) => (c.type === 'scene' ? c : { ...c, duration: d, loops: undefined });
+  return { v: 1, items: [short(prev, '1s'), it, short(next, '2s')] };
+}
+
 function itemSummary(it) {
   switch (it.type) {
     case 'image': return `${it.duration || '10s'}${it.fit ? ' · ' + it.fit : ''}`;
@@ -157,7 +190,21 @@ export function scenePage(root, id) {
   const json = h('textarea.code', { rows: 24, spellcheck: false });
   const body = h('div.scene-items');
 
-  const refresh = debounce(() => pv.load(doc, previewScreen), 500);
+  // solo: the index of the item played alone in the preview, or null
+  let solo = null;
+  const soloBar = h('div.solo-bar', { hidden: true });
+  const previewDoc = () => (solo === null || !doc.items[solo] ? doc : soloDoc(doc, solo));
+  const loadPreview = () => pv.load(previewDoc(), previewScreen);
+  const play = (i) => {
+    solo = solo === i ? null : i;
+    mount(soloBar, solo === null ? [] : [
+      icon('play'), h('span', `Item ${solo + 1} only`),
+      h('button.small', { type: 'button', onclick: () => play(solo) }, 'Whole scene')]);
+    soloBar.hidden = solo === null;
+    renderItems();
+    loadPreview();
+  };
+  const refresh = debounce(loadPreview, 500);
   const changed = (rerender = false) => {
     dirty = true;
     state.textContent = 'unsaved changes';
@@ -188,7 +235,9 @@ export function scenePage(root, id) {
     }
   };
 
+  const endSolo = () => { if (solo !== null) play(solo); };
   const move = (i, d) => {
+    endSolo();
     const j = i + d;
     if (j < 0 || j >= doc.items.length) return;
     [doc.items[i], doc.items[j]] = [doc.items[j], doc.items[i]];
@@ -203,7 +252,7 @@ export function scenePage(root, id) {
       'e.g. 10s, 1m30s. Multiples of 5 s can be stored in the display.');
     const urlField = () => h('div.row',
       thumb(it.url, { class: 'mini' }),
-      h('input', { value: it.url || '', placeholder: 'asset:…, https://… or file:///assets/…', spellcheck: false, oninput: (e) => set('url', e.target.value.trim()) }),
+      h('input', { value: it.url || '', placeholder: 'asset:…, https://… or file:///assets/…', spellcheck: false, onchange: () => it.type === 'animation' && renderItems(), oninput: (e) => set('url', e.target.value.trim()) }),
       h('button', { type: 'button', onclick: async () => { const u = await pickAsset(); if (u) { it.url = u; changed(true); } } }, icon('image'), 'Choose'));
     const fitField = () => field('Fit', select([['', 'contain (whole picture)'], ['cover', 'cover (fill, cropped)'], ['stretch', 'stretch']], it.fit || '', { onchange: (e) => set('fit', e.target.value) }));
     switch (it.type) {
@@ -211,13 +260,25 @@ export function scenePage(root, id) {
         return [urlField(), h('div.row.wrap', durationField('10s'), fitField())];
       case 'animation': {
         const byLoops = !it.duration;
+        const loopsLabel = h('span', 'Loops');
+        const loopHint = h('p.hint');
+        // how long the loops last, from the length of one loop of the GIF
+        const showLength = () => mediaInfo(it.url).then((m) => {
+          if (!m || !m.duration_ms) { loopsLabel.textContent = 'Loops'; loopHint.textContent = ''; return; }
+          const loops = it.loops || 1;
+          loopsLabel.textContent = `Loops (${fmtTime(loops * m.duration_ms)})`;
+          loopHint.textContent = `One loop: ${fmtTime(m.duration_ms)}, ${m.frames} frames, ${m.width}×${m.height}.` +
+            (byLoops && playbackHint(doc).startsWith('Stored') ? ' Stored in the display, the item lasts up to the next multiple of 5 s; the animation keeps looping until then.' : '');
+        });
+        showLength();
         return [urlField(),
           h('div.row.wrap',
             field('Length', h('div.segmented.small',
               h('button', { type: 'button', class: byLoops ? 'on' : '', onclick: () => { delete it.duration; changed(true); } }, 'Loops'),
               h('button', { type: 'button', class: byLoops ? '' : 'on', onclick: () => { delete it.loops; it.duration = '10s'; changed(true); } }, 'Duration'))),
-            byLoops ? field('Loops', h('input', { type: 'number', min: 1, value: it.loops || 1, oninput: (e) => set('loops', +e.target.value > 1 ? +e.target.value : undefined) })) : durationField('10s'),
-            fitField())];
+            byLoops ? field(loopsLabel, h('input', { type: 'number', min: 1, value: it.loops || 1, oninput: (e) => { set('loops', +e.target.value > 1 ? +e.target.value : undefined); showLength(); } })) : durationField('10s'),
+            fitField()),
+          loopHint];
       }
       case 'canvas': {
         it.layers = it.layers || [];
@@ -263,16 +324,22 @@ export function scenePage(root, id) {
     mount(list, doc.items.map((it, i) => {
       const [label, ic] = ITEM_TYPES[it.type] || [it.type, 'code'];
       const isOpen = open.has(i);
-      return h('li.item' + (it.type === 'transition' ? '.transition' : '') + (isOpen ? '.open' : ''),
+      return h('li.item' + (it.type === 'transition' ? '.transition' : '') + (isOpen ? '.open' : '') + (solo === i ? '.playing' : ''),
         h('div.item-head',
           h('button.item-toggle', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { isOpen ? open.delete(i) : open.add(i); renderItems(); } },
             (it.type === 'image' || it.type === 'animation') ? thumb(it.url, { class: 'mini' }) : h('span.item-icon', icon(ic)),
             h('span.item-title', h('strong', label), h('span.muted', itemSummary(it)))),
           h('div.item-actions',
+            h('button.icon-only.play', {
+              type: 'button', class: solo === i ? 'on' : '', 'aria-pressed': String(solo === i),
+              'aria-label': solo === i ? 'Back to the whole scene' : 'Play this item in the preview',
+              title: solo === i ? 'Back to the whole scene' : 'Play this item in the preview',
+              onclick: () => play(i),
+            }, icon('play')),
             h('button.icon-only', { type: 'button', 'aria-label': 'Up', disabled: i === 0, onclick: () => move(i, -1) }, icon('up')),
             h('button.icon-only', { type: 'button', 'aria-label': 'Down', disabled: i === doc.items.length - 1, onclick: () => move(i, 1) }, icon('down')),
             h('button.icon-only', { type: 'button', 'aria-label': 'Duplicate', onclick: () => { doc.items.splice(i + 1, 0, structuredClone(it)); changed(true); } }, icon('copy')),
-            h('button.icon-only.danger', { type: 'button', 'aria-label': 'Delete', onclick: () => { doc.items.splice(i, 1); open.delete(i); changed(true); } }, icon('trash')))),
+            h('button.icon-only.danger', { type: 'button', 'aria-label': 'Delete', onclick: () => { endSolo(); doc.items.splice(i, 1); open.delete(i); changed(true); } }, icon('trash')))),
         isOpen && h('div.item-body', itemForm(it)));
     }));
   };
@@ -325,8 +392,9 @@ export function scenePage(root, id) {
             h('button', { type: 'button', onclick: (e) => { jsonMode = true; e.target.classList.add('on'); e.target.previousSibling.classList.remove('on'); renderBody(); } }, icon('code'), 'JSON'))),
         body),
       h('aside.editor-side',
+        soloBar,
         pv,
-        field('Preview size', select([['', '32 × 32'], ...screens.map((s) => [s, screenName(s)])], previewScreen, { onchange: (e) => { previewScreen = e.target.value; pv.load(doc, previewScreen); } })),
+        field('Preview size', select([['', '32 × 32'], ...screens.map((s) => [s, screenName(s)])], previewScreen, { onchange: (e) => { previewScreen = e.target.value; loadPreview(); } })),
         hint,
         h('p.hint', 'The preview shows each item for at most 8 s, without the colour correction of the displays.'),
         h('div.row.wrap',

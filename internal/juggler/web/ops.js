@@ -1,6 +1,6 @@
 // Editing one draw operation in place: the layers of canvas items.
 
-import { h, icon, mount, field, select, toggle, thumb } from './lib.js';
+import { h, icon, mount, field, select, toggle, thumb, fontOptions } from './lib.js';
 import { pickAsset } from './assets.js';
 import { store } from './store.js';
 
@@ -147,7 +147,8 @@ export function opForm(op, onChange, { scene = false } = {}) {
           set('text', ta.value);
         }),
         h('div.row.wrap',
-          field('Font', select([['small', 'small 3×5'], ['medium', 'medium 7×13']], op.font || 'small', { onchange: (e) => set('font', e.target.value === 'small' ? undefined : e.target.value) })),
+          field('Font', select(fontOptions(store.info.fonts), op.font === 'medium' ? '7x13' : op.font || 'small', { onchange: (e) => set('font', e.target.value === 'small' ? undefined : e.target.value) })),
+          h('div.field', h('span.label', 'Width'), toggle(!!op.variable, (v) => set('variable', v || undefined), 'variable')),
           field('Align', select(['left', 'center', 'right'], op.align || 'left', { onchange: (e) => set('align', e.target.value === 'left' ? undefined : e.target.value) }))),
         rectFields(true),
         h('p.hint', 'Width and height 0: the text starts at x, y. Otherwise it is placed in that box, centred vertically.'),

@@ -3,6 +3,7 @@ package canvas
 import (
 	"context"
 	"fmt"
+	"image"
 	"image/color"
 	"testing"
 	"time"
@@ -87,8 +88,48 @@ func TestShapesAndText(t *testing.T) {
 	if got := at(c, 0, 8, 1); got != (color.RGBA{0, 255, 255, 255}) {
 		t.Errorf("text: %v", got)
 	}
-	if w := fonts["small"].Width("12:45"); w != 17 {
+	small, _ := fontFor("small", false)
+	if w := small.Width("12:45"); w != 17 {
 		t.Errorf("text width %d", w)
+	}
+}
+
+func TestFonts(t *testing.T) {
+	list := Fonts()
+	if len(list) < 15 || list[0].Name != "small" || list[len(list)-1].Name != "10x20" {
+		t.Fatalf("fonts: %+v", list)
+	}
+	for _, info := range list {
+		for _, variable := range []bool{false, true} {
+			f, ok := fontFor(info.Name, variable)
+			if !ok {
+				t.Fatalf("%s not found", info.Name)
+			}
+			// every font has the German umlauts and ß, different from "?"
+			for _, r := range "ÄÖÜäöüß" {
+				img := image.NewRGBA(image.Rect(0, 0, 40, 40))
+				f.Draw(img, 0, 0, string(r), color.White)
+				q := image.NewRGBA(img.Rect)
+				f.Draw(q, 0, 0, "?", color.White)
+				if string(img.Pix) == string(q.Pix) {
+					t.Errorf("%s (variable %v): %c is missing", info.Name, variable, r)
+				}
+			}
+		}
+		if info.Name != "small" && info.Height != func() int { f, _ := fontFor(info.Name, false); return f.Height() }() {
+			t.Errorf("%s: height", info.Name)
+		}
+	}
+	fixed, _ := fontFor("5x7", false)
+	variable, _ := fontFor("5x7", true)
+	if fixed.Width("il") != 10 || variable.Width("il") >= fixed.Width("il") {
+		t.Errorf("5x7 \"il\": fixed %d, variable %d", fixed.Width("il"), variable.Width("il"))
+	}
+	if _, ok := fontFor("medium", false); !ok {
+		t.Error("medium is gone")
+	}
+	if _, ok := fontFor("7x13b", false); !ok {
+		t.Error("names are case-insensitive")
 	}
 }
 

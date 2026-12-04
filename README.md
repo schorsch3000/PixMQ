@@ -303,10 +303,18 @@ mosquitto_pub -t pixmq/screen/idm-d2206f/draw -m '[
 | `line` | `x`, `y`, `x2`, `y2`, `width`, `color` |
 | `rect` | `rect` `[x, y, w, h]`, `fill`, `width`, `color` |
 | `circle` | `x`, `y` (centre), `r`, `fill`, `color` |
-| `text` | `text` (`\n` for lines), `x`, `y` or `rect` (centred vertically), `align` (`left`, `center`, `right`), `font` (`small` 3x5, `medium` 7x13), `color` |
+| `text` | `text` (`\n` for lines), `x`, `y` or `rect` (centred vertically), `align` (`left`, `center`, `right`), `font` (see below), `variable`, `color` |
 | `image` | `url` (PNG, JPEG, GIF; GIFs animate the layer), `rect`, `fit` |
 | `clear` | empties the layer |
 | `remove` | deletes the layer |
+
+Fonts: `small` (3x5, capitals; the default) and the X11 pixel fonts `4x6`,
+`5x7`, `5x8`, `6x9`, `6x10`, `6x12`, `6x13`, `6x13B`, `7x13` (also called
+`medium`), `7x13B`, `8x13`, `8x13B`, `9x15`, `9x15B`, `10x20` (width x
+height, B: bold). All have the German umlauts and ß; the X11 fonts all of
+Latin-1 and €, arrows, ♥, ✓. Characters sit in a fixed cell; with
+`"variable": true` each is only as wide as its pixels, with one column
+between them (narrower texts, e.g. a clock).
 
 Instead of `color`, `fill`, `line`, `rect`, `circle` and `text` can be
 painted with `gradient` (two or more colours, evenly spaced; `direction`:

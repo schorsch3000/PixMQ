@@ -19,6 +19,9 @@
   (`{{var:outside|%.1f °C}}`). Set them with `pixmq/variable/<name>/set`,
   the HTTP API or the web interface, or bind them to any MQTT topic with a
   query into its JSON or YAML (`pixmq/config/variable/<name>`).
+- **More fonts**: the X11 pixel fonts from 4x6 to 10x20 (some bold), all
+  with German umlauts and ß (the small 3x5 font too), each in fixed or
+  variable width (`"variable": true`).
 - **Release packages per program**: `pixmq-juggler-…` and `pixmq-relay-…`
   for each platform, new for **Windows** (amd64, arm64; the relay with the
   system's Bluetooth, not tried on hardware yet) and the Juggler for

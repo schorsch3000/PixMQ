@@ -1,7 +1,7 @@
 // The tools of interactive mode: a pixel painter, a builder for every draw
 // operation, pictures, the layers and raw JSON.
 
-import { h, icon, mount, api, run, toast, field, select, toggle, debounce, confirmDialog, thumb } from './lib.js';
+import { h, icon, mount, api, run, toast, field, select, toggle, debounce, confirmDialog, thumb, fontOptions } from './lib.js';
 import { store, canvasSize, loadLive, loadAssets } from './store.js';
 import { pickAsset, uploadFiles } from './assets.js';
 
@@ -255,7 +255,7 @@ function opBuilder(screen, withTransition, sent) {
   const s = {
     op: 'text', layer: 'main', text: 'Hello', font: 'small', align: 'center',
     x: 0, y: Math.floor(hh / 2) - 3, w: w, h: 7, x2: w - 1, y2: hh - 1, r: Math.floor(Math.min(w, hh) / 3),
-    fill: true, width: 1, paintKind: 'color', color: '#ffffff', gradient: ['#ff0000', '#ffff00', '#00ff00'],
+    fill: true, width: 1, variable: false, paintKind: 'color', color: '#ffffff', gradient: ['#ff0000', '#ffff00', '#00ff00'],
     direction: 'horizontal', pattern: '', patternFit: 'cover', url: '', fit: 'contain', alpha: 1, clearFirst: false,
   };
   const form = h('div.op-fields');
@@ -267,6 +267,7 @@ function opBuilder(screen, withTransition, sent) {
     const has = (f) => fields.includes(f);
     if (has('text')) op.text = s.text;
     if (has('font') && s.font !== 'small') op.font = s.font;
+    if (has('font') && s.variable) op.variable = true;
     if (has('align') && s.align !== 'left') op.align = s.align;
     const useRect = has('wh') && s.w > 0 && s.h > 0;
     if (useRect) op.rect = [s.x, s.y, s.w, s.h];
@@ -305,7 +306,8 @@ function opBuilder(screen, withTransition, sent) {
       has('text') && field('Text', h('textarea', { rows: 2, value: s.text, oninput: (e) => { s.text = e.target.value; update(); } }),
         'Placeholders are for scenes; here the text is drawn as it is.'),
       (has('font') || has('align')) && h('div.row.wrap',
-        has('font') && field('Font', select([['small', 'small (3×5)'], ['medium', 'medium (7×13)']], s.font, { onchange: (e) => { s.font = e.target.value; update(); } })),
+        has('font') && field('Font', select(fontOptions(store.info.fonts), s.font, { onchange: (e) => { s.font = e.target.value; update(); } })),
+        has('font') && h('div.field', h('span.label', 'Width'), toggle(s.variable, (v) => { s.variable = v; update(); }, 'variable')),
         has('align') && field('Align', select(['left', 'center', 'right'], s.align, { onchange: (e) => { s.align = e.target.value; update(); } }))),
       h('div.row.wrap',
         has('xy') && [num('x', s.op === 'circle' ? 'Centre x' : 'x'), num('y', s.op === 'circle' ? 'Centre y' : 'y')],

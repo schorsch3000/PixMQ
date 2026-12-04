@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/schorsch3000/PixMQ/internal/canvas"
 	"github.com/schorsch3000/PixMQ/internal/render"
 	"github.com/schorsch3000/PixMQ/internal/scene"
 )
@@ -219,5 +220,6 @@ func (j *Juggler) httpInfo(w http.ResponseWriter, r *http.Request) {
 		"file_urls":   j.cfg.AllowFileURLs,
 		"ha_prefix":   j.cfg.HAPrefix,
 		"time_step_s": int(scene.TimeStep.Seconds()),
+		"fonts":       canvas.Fonts(),
 	})
 }

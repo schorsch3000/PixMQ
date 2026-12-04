@@ -322,6 +322,12 @@ export function kb(bytes) {
   return bytes < 1024 ? bytes + ' B' : bytes < 1048576 ? (bytes / 1024).toFixed(0) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB';
 }
 
+// fontOptions are the fonts for a <select>, from the Juggler's list.
+export function fontOptions(fonts) {
+  const list = fonts?.length ? fonts : [{ name: 'small', width: 3, height: 5 }];
+  return list.map((f) => [f.name, f.name === 'small' ? 'small (3×5, capitals)' : `${f.width}×${f.height}${f.bold ? ' bold' : ''}`]);
+}
+
 // field is a labelled form control.
 export function field(label, control, hint) {
   return h('label.field', h('span.label', label), control, hint && h('span.hint', hint));

@@ -36,9 +36,10 @@ type Op struct {
 	Width int   `json:"width,omitempty"` // line width
 	Fill  bool  `json:"fill,omitempty"`
 
-	Text  string `json:"text,omitempty"`
-	Font  string `json:"font,omitempty"`  // small (3x5, default), medium (7x13)
-	Align string `json:"align,omitempty"` // left (default), center, right
+	Text     string `json:"text,omitempty"`
+	Font     string `json:"font,omitempty"`     // small (3x5, default), medium (7x13), 4x6 ... 10x20, see Fonts
+	Variable bool   `json:"variable,omitempty"` // characters as wide as their pixels
+	Align    string `json:"align,omitempty"`    // left (default), center, right
 
 	URL string `json:"url,omitempty"`
 	Fit string `json:"fit,omitempty"`
@@ -445,13 +446,9 @@ func circle(img *image.RGBA, cx, cy, r int, fill bool, c color.Color) {
 }
 
 func text(img *image.RGBA, op Op, c color.Color) error {
-	name := op.Font
-	if name == "" {
-		name = "small"
-	}
-	f, ok := fonts[name]
+	f, ok := fontFor(op.Font, op.Variable)
 	if !ok {
-		return fmt.Errorf("unknown font %q", name)
+		return fmt.Errorf("unknown font %q", op.Font)
 	}
 	lines := strings.Split(op.Text, "\n")
 	lineHeight := f.Height() + 1

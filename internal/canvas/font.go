@@ -3,12 +3,9 @@ package canvas
 import (
 	"image"
 	"image/color"
+	"sort"
 	"strings"
 	"unicode"
-
-	"golang.org/x/image/font"
-	"golang.org/x/image/font/basicfont"
-	"golang.org/x/image/math/fixed"
 )
 
 // Font draws text into an image.
@@ -21,10 +18,52 @@ type Font interface {
 	Draw(dst *image.RGBA, x, y int, s string, c color.Color)
 }
 
-// Fonts by name, as used in draw operations.
-var fonts = map[string]Font{
-	"small":  pixelFont{glyphs: small, height: 5},
-	"medium": basicFont{face: basicfont.Face7x13},
+// FontInfo describes a font for people.
+type FontInfo struct {
+	Name   string `json:"name"`
+	Width  int    `json:"width"`  // of a character in the fixed font
+	Height int    `json:"height"` // of a line
+	Bold   bool   `json:"bold,omitempty"`
+}
+
+var bitmapFonts = bdfFonts()
+
+// fontFor returns a font by name: "small" (3x5, upper case), "medium" (the
+// same as 7x13), or one of the X11 fonts: "4x6", "5x7", ... "10x20", bold
+// ones with a B ("7x13B"). variable makes characters as wide as their
+// pixels instead of a fixed cell.
+func fontFor(name string, variable bool) (Font, bool) {
+	switch name {
+	case "", "small":
+		return pixelFont{glyphs: small, height: 5, trim: variable}, true
+	case "medium":
+		name = "7x13"
+	}
+	for n, f := range bitmapFonts {
+		if strings.EqualFold(n, name) {
+			return bdfFace{f: f, variable: variable}, true
+		}
+	}
+	return nil, false
+}
+
+// Fonts lists the fonts, smallest first.
+func Fonts() []FontInfo {
+	list := []FontInfo{{Name: "small", Width: 3, Height: 5}}
+	for n, f := range bitmapFonts {
+		list = append(list, FontInfo{Name: n, Width: f.cell, Height: f.ascent + f.descent, Bold: strings.HasSuffix(n, "B")})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		a, b := list[i], list[j]
+		if a.Height != b.Height {
+			return a.Height < b.Height
+		}
+		if a.Width != b.Width {
+			return a.Width < b.Width
+		}
+		return !a.Bold && b.Bold
+	})
+	return list
 }
 
 // small is a 3x5 pixel font for 16x16 and 32x32 panels (8 characters per
@@ -86,6 +125,11 @@ var small = map[rune][]string{
 	'(':  {".#", "#.", "#.", "#.", ".#"},
 	')':  {"#.", ".#", ".#", ".#", "#."},
 	'°':  {"###", "#.#", "###", "...", "..."},
+	'Ä':  {"#.#", ".#.", "#.#", "###", "#.#"},
+	'Ö':  {"#.#", ".#.", "#.#", "#.#", ".#."},
+	'Ü':  {"#.#", "...", "#.#", "#.#", ".##"},
+	'ß':  {".#.", "#.#", "##.", "#.#", "##."},
+	'ẞ':  {".#.", "#.#", "##.", "#.#", "##."},
 }
 
 // pixelFont is a bitmap font from strings ('#' is a pixel), one pixel
@@ -93,13 +137,42 @@ var small = map[rune][]string{
 type pixelFont struct {
 	glyphs map[rune][]string
 	height int
+	trim   bool // variable width: without empty columns
 }
 
 func (f pixelFont) glyph(r rune) []string {
-	if g, ok := f.glyphs[unicode.ToUpper(r)]; ok {
-		return g
+	g, ok := f.glyphs[r]
+	if !ok {
+		g, ok = f.glyphs[unicode.ToUpper(r)]
 	}
-	return f.glyphs['?']
+	if !ok {
+		g = f.glyphs['?']
+	}
+	if f.trim {
+		g = trimColumns(g)
+	}
+	return g
+}
+
+// trimColumns removes empty columns on both sides of a glyph; an empty
+// glyph (space) keeps one.
+func trimColumns(g []string) []string {
+	l, r := len(g[0]), -1
+	for _, row := range g {
+		for x, px := range row {
+			if px == '#' {
+				l, r = min(l, x), max(r, x)
+			}
+		}
+	}
+	if r < 0 {
+		l, r = 0, 0
+	}
+	out := make([]string, len(g))
+	for i, row := range g {
+		out[i] = row[l : r+1]
+	}
+	return out
 }
 
 func (f pixelFont) Width(s string) int {
@@ -127,25 +200,4 @@ func (f pixelFont) Draw(dst *image.RGBA, x, y int, s string, c color.Color) {
 		}
 		x += len(g[0]) + 1
 	}
-}
-
-// basicFont adapts a font.Face without anti-aliasing (basicfont).
-type basicFont struct {
-	face *basicfont.Face
-}
-
-func (f basicFont) Width(s string) int {
-	return font.MeasureString(f.face, s).Ceil()
-}
-
-func (f basicFont) Height() int { return f.face.Ascent + f.face.Descent }
-
-func (f basicFont) Draw(dst *image.RGBA, x, y int, s string, c color.Color) {
-	d := font.Drawer{
-		Dst:  dst,
-		Src:  image.NewUniform(c),
-		Face: f.face,
-		Dot:  fixed.P(x, y+f.face.Ascent),
-	}
-	d.DrawString(strings.ToValidUTF8(s, "?"))
 }

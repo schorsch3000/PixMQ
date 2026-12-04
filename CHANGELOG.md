@@ -1,18 +1,30 @@
 # Changelog
 
-## Unreleased
+## v0.4.0 — 2026-12-04
 
-- Scenes larger than about 2.5 MB could not be stored: the upload ran into
-  a fixed 10 minute limit. The limit now grows with the upload time.
 - **Several relays** in range of the same display work together: only the
   relay holding a display answers for it and publishes its status, a free
-  display goes to the relay with the best signal, displays of a stopped or
+  display goes to the relay with the best signal, the displays of a
   stopped relay move to another one within about half a minute, and the
   Juggler treats the displays of an offline relay as disconnected. A
   restarted relay takes over the connections BlueZ kept for it.
 - `-broker` / `PIXMQ_BROKER` accept a bare host or `host:port` (port 1883
   by default). An address the MQTT library cannot use is an error at start;
   before, the programs retried it forever without a word.
+- Scenes larger than about 2.5 MB could not be stored: the upload ran into
+  a fixed 10 minute limit. The limit now grows with the upload time.
+- Hardware findings (docs/HARDWARE.md): connected displays stop
+  advertising, at least 3.85 MB fit into the slots, stored items survive a
+  power cycle.
+
+## v0.3.0 — 2026-12-04
+
+- Still images are stored as GIFs with one frame: while a still image was
+  in a slot, the displays rejected GIFs over about 16 KB for other slots.
+- Failed playback is retried with growing pauses (30 s, doubling, up to
+  10 minutes) instead of every 30 s.
+- A restarted Juggler that does not know which slots a display uses cleans
+  all of them; the Juggler publishes its offline status on a clean stop.
 
 ## v0.2.0 — 2026-12-02
 

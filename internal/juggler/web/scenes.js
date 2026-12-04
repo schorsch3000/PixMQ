@@ -15,7 +15,7 @@ const ITEM_TYPES = {
 };
 const DURATIONS = ['5s', '10s', '15s', '20s', '30s', '1m', '2m', '5m', '10m'];
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const PLACEHOLDER = /\{\{(time|countdown):[^}]*\}\}/;
+const PLACEHOLDER = /\{\{(time|countdown|var):[^}]*\}\}/;
 
 // mediaInfo asks the Juggler about a picture: size, frames, loop length.
 const mediaCache = new Map();
@@ -120,7 +120,7 @@ function playbackHint(doc) {
   walk(doc, []);
   if (items.length > 12) return `Plays live: ${items.length} items, a display stores at most 12.`;
   for (const [i, it] of items.entries()) {
-    if (it.type === 'canvas' && (it.layers || []).some((op) => PLACEHOLDER.test(op.text || ''))) return `Plays live: item ${i + 1} shows the time and changes every second.`;
+    if (it.type === 'canvas' && (it.layers || []).some((op) => PLACEHOLDER.test(op.text || ''))) return `Plays live: item ${i + 1} changes over time (clock, countdown or variable).`;
     if (it.duration) {
       const s = seconds(it.duration);
       if (s !== null && (s < 5 || s % 5 !== 0)) return `Plays live: item ${i + 1} lasts ${it.duration}; stored items last multiples of 5 s.`;

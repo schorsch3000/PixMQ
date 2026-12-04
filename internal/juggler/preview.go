@@ -64,6 +64,7 @@ func (j *Juggler) previewScene(ctx context.Context, sc *scene.Scene, w, h int) (
 		return nil, errors.New("no items")
 	}
 	t := scene.Target{Width: w, Height: h}
+	ctx = scene.WithVariables(ctx, j.variable)
 	r := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
 	out := &render.Media{}
 	now := time.Now()

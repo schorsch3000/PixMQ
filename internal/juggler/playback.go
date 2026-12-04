@@ -345,7 +345,7 @@ func (j *Juggler) apply(p *player) error {
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), applyTimeout)
+	ctx, cancel := context.WithTimeout(scene.WithVariables(context.Background(), j.variable), applyTimeout)
 	defer cancel()
 	for _, m := range ready {
 		stored, err := scene.CompileStored(ctx, items, m.target, j.fetch)

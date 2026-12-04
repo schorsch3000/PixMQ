@@ -74,6 +74,7 @@ const ICONS = {
   key: svg('<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>'),
   refresh: svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
   x: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
+  variable: svg('<path d="M8 4c-3 0-3 2-3 4s-1 4-3 4c2 0 3 2 3 4s0 4 3 4M16 4c3 0 3 2 3 4s1 4 3 4c-2 0-3 2-3 4s0 4-3 4"/><path d="m10 9 4 6M14 9l-4 6"/>'),
 };
 
 // --- API ---

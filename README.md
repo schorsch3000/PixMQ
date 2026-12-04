@@ -93,6 +93,8 @@ does:
   display for the official app, and **colour calibration**: sliders for
   red, green, blue and gamma that the display shows live on a test card (or
   your own picture) while you compare it with the monitor.
+- **Variables**: their values, setting them, and binding them to an MQTT
+  topic with a query you can try on the last message.
 - **Images**: upload by drag and drop, rename, see what is in use, and
   delete the drawings no screen needs any more.
 
@@ -174,7 +176,10 @@ one day on; both fit 32 pixels in the small font). A format after `|`
 changes the countdown: `{{countdown:2026-12-24T18:00:00+01:00|%H:%m}}` with
 `%d` days, `%h` hours of the day, `%H` hours in total, `%m`/`%M` minutes of
 the hour / in total, `%s`/`%S` seconds of the minute / in total, `%%` a
-percent sign.
+percent sign. `{{var:name}}` shows a variable (see below); a format after
+`|` formats numbers or text with printf: `{{var:outside|%.1f °C}}`,
+`{{var:count|%d}}`, `{{var:door|door %s}}`. A variable without a value
+shows as `?`.
 
 **Playback.** A scene with at most 12 items, no placeholders and only
 durations in steps of 5 seconds (5s, 10s, 15s, ...) is stored in the
@@ -196,6 +201,31 @@ upload).
 them (`x`, `y`: the top left pixel of each display on the group's canvas).
 Leave gaps for the frames of the displays (`35` instead of `32` above). The
 members start their cycles together (within a few milliseconds).
+
+### Variables
+
+Values that scene texts show with `{{var:name}}`, e.g. a temperature or a
+message. A variable is set
+
+- with the command topic `pixmq/variable/<name>/set` (plain payload), the
+  web interface or `PUT /api/v1/variables/<name>`, or
+- from another MQTT topic: `pixmq/config/variable/<name>` binds it, and
+  every message on that topic sets the value.
+
+```json
+{"v": 1, "name": "Outside", "topic": "zigbee2mqtt/garden", "query": ".temperature"}
+```
+
+| Field | |
+|---|---|
+| `topic` | MQTT topic the value comes from; `+` and `#` work |
+| `query` | path into the message: `.temperature`, `.sensors[0].value`, `.["key with spaces"]`, also JSONPath style `$.a.b`; empty: the whole message. Objects and lists become JSON |
+| `format` | `auto` (default: JSON, else YAML, else the text), `json`, `yaml`, `text` |
+| `name` | what the web interface shows |
+
+The current values are kept in `pixmq/variable/<name>` (retained, `{"value":
+"21.5", "updated": ..., "source": ...}`), so they survive restarts. Scenes
+with variables play live, so a change shows within a second.
 
 ### Screens: `pixmq/config/screen/<id>`
 
@@ -284,7 +314,7 @@ the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
 
 | Request | |
 |---|---|
-| `GET /api/v1/config/{kind}` | all documents of a kind: `device`, `scene`, `group`, `screen` |
+| `GET /api/v1/config/{kind}` | all documents of a kind: `device`, `scene`, `group`, `screen`, `variable` |
 | `GET`, `PUT`, `DELETE /api/v1/config/{kind}/{id}` | one config document; `PUT` checks it and publishes it to MQTT |
 | `GET /api/v1/devices` | the displays with relay status, info and size |
 | `GET /api/v1/screens`, `GET /api/v1/screens/{id}` | screen states |
@@ -298,6 +328,8 @@ the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
 | `GET /api/v1/media?url=…` | size, frame count and loop length (`duration_ms`) of a picture, as the Juggler decodes it |
 | `POST /api/v1/devices/{id}/calibrate` | shows the test card (or `url`) with `{"white_balance": [r, g, b], "gamma": 2.2}` on the display; its screen pauses until `DELETE` on the same path, or 5 minutes after the last call |
 | `GET /api/v1/testcard?size=32` | the calibration test card, uncorrected (PNG) |
+| `GET /api/v1/variables`, `GET`, `PUT`, `DELETE /api/v1/variables/{name}` | variables: values, where they came from, bindings and the last bound message; `PUT` sets the value (plain text body), `DELETE` removes it. Bindings are config documents of kind `variable` |
+| `POST /api/v1/query` | tries a query: `{"payload": "...", "format": "auto", "query": ".a.b"}` gives `{"value": ...}` |
 | `GET /api/v1/info` | version, transition effects and what this Juggler allows, for the web interface |
 
 ```sh

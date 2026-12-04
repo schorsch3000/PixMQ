@@ -432,6 +432,18 @@ dialog .actions { display: flex; justify-content: flex-end; gap: 0.5rem; margin-
 .solo-bar { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.4rem 0.4rem 0.7rem; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 0.88rem; font-weight: 600; }
 .solo-bar button { margin-left: auto; }
 
+/* variables */
+.var-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
+.var-card .card-head a { color: inherit; }
+.var-value { font-size: 1.6rem; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; min-height: 2rem; }
+.var-value.big { font-size: 2.2rem; }
+.small { font-size: 0.82rem; }
+.set-form input { flex: 1; }
+.query-result { display: flex; align-items: center; gap: 0.6rem; min-height: 2rem; }
+.query-result code.ok { color: var(--accent); font-size: 1rem; }
+h2.spaced { margin-top: 1.5rem; }
+ul.plain { margin: 0; padding-left: 1.1rem; }
+
 /* colour calibration */
 .calibration { margin-top: 1.25rem; }
 .calib-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 1.5rem; align-items: start; }

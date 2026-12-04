@@ -2,6 +2,7 @@
 
 import { h, icon, mount, field, select, toggle, thumb } from './lib.js';
 import { pickAsset } from './assets.js';
+import { store } from './store.js';
 
 export const OP_TYPES = {
   fill: 'Fill', text: 'Text', rect: 'Rectangle', circle: 'Circle', line: 'Line', pixel: 'Pixel', image: 'Picture', clear: 'Clear layer', remove: 'Remove layer',
@@ -25,6 +26,23 @@ export function opSummary(op) {
 
 // placeholder buttons for scene texts
 function placeholders(insert) {
+  const variable = () => {
+    const known = [...new Set([...Object.keys(store.variables || {}), ...Object.keys(store.config.variable || {})])].sort();
+    const name = h('input', { list: 'var-names', required: true, pattern: '[A-Za-z0-9_\\-]+', placeholder: 'name' });
+    const fmt = h('input', { placeholder: 'format, e.g. %.1f °C (optional)' });
+    const dlg = h('dialog', h('form', {
+      onsubmit: (e) => {
+        e.preventDefault();
+        insert(`{{var:${name.value.trim()}${fmt.value.trim() ? '|' + fmt.value.trim() : ''}}}`);
+        dlg.close(); dlg.remove();
+      },
+    }, h('h2', 'Show a variable'), name, h('datalist', { id: 'var-names' }, known.map((n) => h('option', { value: n }))), fmt,
+    h('p.hint', 'Numbers: %d, %.1f, %.2f; text: %s. Variables are set on the Variables page, with MQTT or from another topic.'),
+    h('div.actions', h('button', { type: 'button', onclick: () => { dlg.close(); dlg.remove(); } }, 'Cancel'), h('button.primary', { type: 'submit' }, 'Insert'))));
+    document.body.append(dlg);
+    dlg.showModal();
+    name.focus();
+  };
   const countdown = async () => {
     const d = h('input', { type: 'datetime-local', required: true });
     const fmt = h('input', { placeholder: 'format, e.g. %H:%m (optional)' });
@@ -48,7 +66,8 @@ function placeholders(insert) {
     h('span.hint', 'Insert:'),
     [['15:04', 'clock'], ['15:04:05', 'clock with seconds'], ['02.01.', 'date'], ['Mon', 'weekday']].map(([layout, label]) =>
       h('button.chip', { type: 'button', onclick: () => insert(`{{time:${layout}}}`) }, label)),
-    h('button.chip', { type: 'button', onclick: countdown }, 'countdown…'));
+    h('button.chip', { type: 'button', onclick: countdown }, 'countdown…'),
+    h('button.chip', { type: 'button', onclick: variable }, 'variable…'));
 }
 
 // opForm edits op in place and calls onChange after every change; render

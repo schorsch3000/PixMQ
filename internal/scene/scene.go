@@ -284,7 +284,7 @@ func renderCanvas(ctx context.Context, item Item, t Target, fetch Fetch, now tim
 	case "canvas":
 		c := canvas.New(t.Width, t.Height)
 		for _, op := range item.Layers {
-			op.Text = Expand(op.Text, now)
+			op.Text = Expand(op.Text, now, variablesFrom(ctx))
 			if err := c.Apply(ctx, op, canvas.Fetch(fetch)); err != nil {
 				return nil, fmt.Errorf("%s: %w", op.Op, err)
 			}

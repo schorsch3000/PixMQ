@@ -52,7 +52,7 @@ func (j *Juggler) startLive(p *player, items []scene.Item, members []*member) {
 		return
 	}
 	j.stopLive(p)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(scene.WithVariables(context.Background(), j.variable))
 	run := &liveRun{key: keyText, cancel: cancel, done: make(chan struct{})}
 	p.live = run
 	j.log.Info("live playback", "screen", p.screen, "items", len(items), "displays", len(members))

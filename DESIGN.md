@@ -91,6 +91,7 @@ pixmq/config/device/<device_id>             retained        users / Juggler
 pixmq/config/group/<group_id>               retained        users
 pixmq/config/scene/<scene_id>               retained        users
 pixmq/config/screen/<screen_id>             retained        users
+pixmq/config/variable/<name>                retained        users (binding to a topic)
 
 pixmq/juggler/status                        retained, LWT   Juggler
 pixmq/juggler/device/<device_id>            retained        Juggler (its slot knowledge)
@@ -99,6 +100,8 @@ pixmq/screen/<screen_id>/state              retained        Juggler
 pixmq/screen/<screen_id>/cmd/<command>      -               users -> Juggler
 pixmq/screen/<screen_id>/draw               -               users -> Juggler
 pixmq/screen/<screen_id>/result             -               Juggler -> users
+pixmq/variable/<name>                       retained        Juggler (current value)
+pixmq/variable/<name>/set                   -               users -> Juggler
 ```
 
 ## Relay

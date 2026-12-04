@@ -85,7 +85,13 @@ type Juggler struct {
 	canvases      map[string]*canvas.Canvas
 	pictures      map[string]*render.Media // by screen ID: what interactive mode shows
 	calibrations  map[string]*time.Timer   // by device ID: shows a calibration picture, ends when the timer fires
-	drawQueue     map[string][]canvas.Op   // by screen ID, not applied yet
+
+	variables        map[string]variableState  // by name: the current values
+	variableConfigs  map[string]variableConfig // by name: bindings to topics
+	variableErrors   map[string]string         // by name: why the last bound message could not be read
+	variablePayloads map[string]string         // by name: the last bound message
+	boundTopics      map[string]bool           // topics subscribed for bindings on this connection
+	drawQueue        map[string][]canvas.Op    // by screen ID, not applied yet
 
 	snapshots   map[string]slotSnapshot // by device ID, saved slot knowledge
 	slotPublish map[string]bool         // by device ID: a publish is pending
@@ -122,14 +128,20 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 		canvases:      map[string]*canvas.Canvas{},
 		pictures:      map[string]*render.Media{},
 		calibrations:  map[string]*time.Timer{},
-		drawQueue:     map[string][]canvas.Op{},
-		discoveryWake: make(chan struct{}, 1),
-		snapshots:     map[string]slotSnapshot{},
-		slotPublish:   map[string]bool{},
-		layerLogs:     map[string]layerLog{},
-		states:        map[string]screenState{},
-		configDocs:    map[string]map[string]json.RawMessage{},
-		waiters:       map[string]chan drawResult{},
+
+		variables:        map[string]variableState{},
+		variableConfigs:  map[string]variableConfig{},
+		variableErrors:   map[string]string{},
+		variablePayloads: map[string]string{},
+		boundTopics:      map[string]bool{},
+		drawQueue:        map[string][]canvas.Op{},
+		discoveryWake:    make(chan struct{}, 1),
+		snapshots:        map[string]slotSnapshot{},
+		slotPublish:      map[string]bool{},
+		layerLogs:        map[string]layerLog{},
+		states:           map[string]screenState{},
+		configDocs:       map[string]map[string]json.RawMessage{},
+		waiters:          map[string]chan drawResult{},
 	}
 }
 
@@ -211,6 +223,7 @@ func (j *Juggler) brokerConnected() {
 			j.log.Error("subscribe", "topic", filter, "err", err)
 		}
 	}
+	j.subscribeVariables()
 	if j.cfg.HAPrefix != "" {
 		filter := j.cfg.HAPrefix + "/+/+/+/config"
 		if err := j.broker.Subscribe(filter, j.onDiscovery); err != nil {

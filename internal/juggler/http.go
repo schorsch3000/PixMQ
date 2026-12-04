@@ -28,7 +28,7 @@ const (
 	drawWait       = 30 * time.Second
 )
 
-var configKinds = []string{"device", "scene", "group", "screen"}
+var configKinds = []string{"device", "scene", "group", "screen", "variable"}
 
 var httpOpID atomic.Int64
 
@@ -69,6 +69,11 @@ func (j *Juggler) httpHandler() http.Handler {
 	mux.HandleFunc("GET /api/v1/info", j.httpInfo)
 	mux.HandleFunc("GET /api/v1/media", j.httpMedia)
 	mux.HandleFunc("GET /api/v1/testcard", j.httpTestCard)
+	mux.HandleFunc("GET /api/v1/variables", j.httpVariables)
+	mux.HandleFunc("GET /api/v1/variables/{name}", j.httpVariable)
+	mux.HandleFunc("PUT /api/v1/variables/{name}", j.httpVariableSet)
+	mux.HandleFunc("DELETE /api/v1/variables/{name}", j.httpVariableDelete)
+	mux.HandleFunc("POST /api/v1/query", j.httpVariableQuery)
 	mux.HandleFunc("POST /api/v1/devices/{id}/calibrate", j.httpCalibrate)
 	mux.HandleFunc("DELETE /api/v1/devices/{id}/calibrate", j.httpCalibrateEnd)
 	mux.HandleFunc("PUT /api/v1/assets/{id}/name", j.httpAssetRename)
@@ -185,6 +190,8 @@ func checkConfig(kind string, body []byte) error {
 	case "screen":
 		var s screenConfig
 		return json.Unmarshal(body, &s)
+	case "variable":
+		return checkVariableConfig(body)
 	}
 	return nil
 }

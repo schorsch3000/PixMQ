@@ -15,6 +15,10 @@
 - **White balance** per display (`white_balance` in the device config),
   applied before the gamma correction, and a calibration in the web
   interface: the display shows a test card with the values being tried.
+- **Variables** for scene texts: `{{var:name}}`, with printf formats
+  (`{{var:outside|%.1f °C}}`). Set them with `pixmq/variable/<name>/set`,
+  the HTTP API or the web interface, or bind them to any MQTT topic with a
+  query into its JSON or YAML (`pixmq/config/variable/<name>`).
 - `-web-dir` / `PIXMQ_WEB_DIR` serves the interface from a directory, for
   working on it without rebuilding.
 

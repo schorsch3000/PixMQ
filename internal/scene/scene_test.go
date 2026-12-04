@@ -87,8 +87,19 @@ func TestPlaceholders(t *testing.T) {
 		"{{countdown:2026-11-01T00:00:00Z}}":        "00:00:00",
 		"{{countdown:tomorrow}}":                    "?",
 		"plain":                                     "plain",
+		"{{var:temp}}°":                             "21.456°",
+		"{{var: temp |%.1f °C}}":                    "21.5 °C",
+		"{{var:temp|%d}}":                           "21",
+		"{{var:door|door %s}}":                      "door open",
+		"{{var:door|%.1f}}":                         "open",
+		"{{var:temp|100%%}}":                        "21.456",
+		"{{var:missing}}":                           "?",
 	} {
-		if got := Expand(text, now); got != want {
+		vars := func(name string) (string, bool) {
+			v, ok := map[string]string{"temp": "21.456", "door": "open"}[name]
+			return v, ok
+		}
+		if got := Expand(text, now, vars); got != want {
 			t.Errorf("%q: got %q, want %q", text, got, want)
 		}
 	}

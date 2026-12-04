@@ -5,7 +5,8 @@ import { api } from './lib.js';
 
 export const store = {
   info: {},
-  config: { device: {}, scene: {}, group: {}, screen: {} },
+  config: { device: {}, scene: {}, group: {}, screen: {}, variable: {} },
+  variables: {},
   devices: [],
   states: {},
   assets: [],
@@ -25,28 +26,32 @@ function changed(what) {
 }
 
 export async function loadAll() {
-  const [info, device, scene, group, screen] = await Promise.all([
+  const [info, device, scene, group, screen, variable] = await Promise.all([
     api('GET', '/info'),
     api('GET', '/config/device'),
     api('GET', '/config/scene'),
     api('GET', '/config/group'),
     api('GET', '/config/screen'),
+    api('GET', '/config/variable').catch(() => ({})),
   ]);
   store.info = info;
-  store.config = { device, scene, group, screen };
+  store.config = { device, scene, group, screen, variable };
   await Promise.all([loadLive(), loadAssets()]);
   changed('all');
 }
 
 let lastLive = '';
 export async function loadLive() {
-  const [devices, states] = await Promise.all([api('GET', '/devices'), api('GET', '/screens')]);
+  const [devices, states, variables] = await Promise.all([
+    api('GET', '/devices'), api('GET', '/screens'), api('GET', '/variables').catch(() => ({})),
+  ]);
   devices?.sort((a, b) => a.id.localeCompare(b.id));
-  const key = JSON.stringify([devices, states]);
+  const key = JSON.stringify([devices, states, variables]);
   if (key === lastLive) return;
   lastLive = key;
   store.devices = devices || [];
   store.states = states || {};
+  store.variables = variables || {};
   changed('live');
 }
 

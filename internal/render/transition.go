@@ -85,66 +85,55 @@ func zigzag(t, a int) int {
 //	wipe-up-left  a diagonal edge moves from the bottom right corner to the top left
 //	zigzag-left   like wipe-left with a zigzag edge
 func Transition(a, b *image.RGBA, effect string, d time.Duration) ([]Frame, error) {
+	if a.Bounds() != b.Bounds() {
+		return nil, fmt.Errorf("transition between %v and %v", a.Bounds(), b.Bounds())
+	}
 	if _, random := randomKinds[effect]; random || effect == "random" {
 		effect = PickEffect(effect, rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	}
 	n := max(int(d/TransitionFrameTime), 1)
+	w, h := a.Bounds().Dx(), a.Bounds().Dy()
 	var frames []Frame
 	for k := 0; k < n; k++ {
 		p := float64(k+1) / float64(n+1) // progress, neither 0 (a) nor 1 (b)
-		img, err := TransitionFrame(a, b, effect, p)
-		if err != nil {
-			return nil, err
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		dx, dy := int(p*float64(w)+0.5), int(p*float64(h)+0.5)
+		switch effect {
+		case "fade":
+			for i := range img.Pix {
+				img.Pix[i] = uint8(float64(a.Pix[i])*(1-p) + float64(b.Pix[i])*p + 0.5)
+			}
+		case "slide-left":
+			place(img, a, -dx, 0)
+			place(img, b, w-dx, 0)
+		case "slide-right":
+			place(img, a, dx, 0)
+			place(img, b, dx-w, 0)
+		case "slide-up":
+			place(img, a, 0, -dy)
+			place(img, b, 0, h-dy)
+		case "slide-down":
+			place(img, a, 0, dy)
+			place(img, b, 0, dy-h)
+		default:
+			wipe, ok := wipes[effect]
+			if !ok {
+				return nil, fmt.Errorf("unknown transition effect %q", effect)
+			}
+			for y := 0; y < h; y++ {
+				for x := 0; x < w; x++ {
+					src := a
+					if pos, span := wipe(x, y, w, h); float64(pos) < p*float64(span) {
+						src = b
+					}
+					i := src.PixOffset(src.Rect.Min.X+x, src.Rect.Min.Y+y)
+					copy(img.Pix[img.PixOffset(x, y):][:4], src.Pix[i:i+4])
+				}
+			}
 		}
 		frames = append(frames, Frame{Image: img, Delay: TransitionFrameTime})
 	}
 	return frames, nil
-}
-
-// TransitionFrame is the picture of an effect (not a random one) from a to
-// b at progress p, 0 (a) to 1 (b).
-func TransitionFrame(a, b *image.RGBA, effect string, p float64) (*image.RGBA, error) {
-	if a.Bounds() != b.Bounds() {
-		return nil, fmt.Errorf("transition between %v and %v", a.Bounds(), b.Bounds())
-	}
-	p = min(max(p, 0), 1)
-	w, h := a.Bounds().Dx(), a.Bounds().Dy()
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	dx, dy := int(p*float64(w)+0.5), int(p*float64(h)+0.5)
-	switch effect {
-	case "fade":
-		for i := range img.Pix {
-			img.Pix[i] = uint8(float64(a.Pix[i])*(1-p) + float64(b.Pix[i])*p + 0.5)
-		}
-	case "slide-left":
-		place(img, a, -dx, 0)
-		place(img, b, w-dx, 0)
-	case "slide-right":
-		place(img, a, dx, 0)
-		place(img, b, dx-w, 0)
-	case "slide-up":
-		place(img, a, 0, -dy)
-		place(img, b, 0, h-dy)
-	case "slide-down":
-		place(img, a, 0, dy)
-		place(img, b, 0, dy-h)
-	default:
-		wipe, ok := wipes[effect]
-		if !ok {
-			return nil, fmt.Errorf("unknown transition effect %q", effect)
-		}
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				src := a
-				if pos, span := wipe(x, y, w, h); float64(pos) < p*float64(span) {
-					src = b
-				}
-				i := src.PixOffset(src.Rect.Min.X+x, src.Rect.Min.Y+y)
-				copy(img.Pix[img.PixOffset(x, y):][:4], src.Pix[i:i+4])
-			}
-		}
-	}
-	return img, nil
 }
 
 // place draws src shifted by (x, y).

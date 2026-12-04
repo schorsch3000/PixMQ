@@ -54,6 +54,11 @@ type Transition = canvas.Transition
 // DefaultTransition is the length of a transition without a duration.
 const DefaultTransition = 500 * time.Millisecond
 
+// maxHoldFrames limits how often an animation is repeated after its
+// transition to fill the item's duration (the GIF itself loops, so beyond
+// that the transition plays again).
+const maxHoldFrames = 300
+
 // TimeStep is the resolution of the display time in the slot cycle: the
 // display rounds the display time down to a multiple of 5 s, and skips
 // stills (plays GIFs once) below 5 s. See docs/HARDWARE.md.
@@ -170,6 +175,41 @@ func (item Item) Dynamic() bool {
 	return false
 }
 
+// Render renders an item for a display at the given time: the media as it
+// is uploaded, rotated and colour corrected.
+func Render(ctx context.Context, item Item, t Target, fetch Fetch, now time.Time) (*render.Media, error) {
+	media, err := renderCanvas(ctx, item, t, fetch, now)
+	if err != nil {
+		return nil, err
+	}
+	return finish(media, t)
+}
+
+// RenderEntry renders an item as it appears after prev: with its
+// transition, if it has one, followed by the item for its whole duration.
+// It returns the media and the item's duration.
+func RenderEntry(ctx context.Context, prev, item Item, t Target, fetch Fetch, now time.Time) (*render.Media, time.Duration, error) {
+	media, err := renderCanvas(ctx, item, t, fetch, now)
+	if err != nil {
+		return nil, 0, err
+	}
+	duration, err := Duration(item, media)
+	if err != nil {
+		return nil, 0, err
+	}
+	if item.Transition != nil {
+		from, err := renderCanvas(ctx, prev, t, fetch, now)
+		if err != nil {
+			return nil, 0, fmt.Errorf("transition: previous item: %w", err)
+		}
+		if media, err = withTransition(from, media, *item.Transition, duration); err != nil {
+			return nil, 0, err
+		}
+	}
+	media, err = finish(media, t)
+	return media, duration, err
+}
+
 // WithEffect returns the item with a random transition effect resolved
 // (render.PickEffect).
 func (item Item) WithEffect(r *rand.Rand) Item {
@@ -190,6 +230,36 @@ func (item Item) TransitionLength() time.Duration {
 		return d
 	}
 	return DefaultTransition
+}
+
+// withTransition puts the transition frames before the item and holds or
+// repeats the item for the rest of its duration.
+func withTransition(from, to *render.Media, tr Transition, duration time.Duration) (*render.Media, error) {
+	length := DefaultTransition
+	if tr.Duration != "" {
+		var err error
+		if length, err = time.ParseDuration(tr.Duration); err != nil {
+			return nil, fmt.Errorf("transition: %w", err)
+		}
+	}
+	frames, err := render.Transition(from.Frames[len(from.Frames)-1].Image, to.Frames[0].Image, tr.Effect, length)
+	if err != nil {
+		return nil, err
+	}
+	out := &render.Media{Frames: frames}
+	shown := out.Duration()
+	if !to.Animated() {
+		// hold for the whole duration: the next item (or the slot cycle)
+		// takes over before the GIF would loop into the transition again
+		hold := min(max(duration, render.TransitionFrameTime), 655*time.Second) // GIF delay limit
+		out.Frames = append(out.Frames, render.Frame{Image: to.Frames[0].Image, Delay: hold})
+		return out, nil
+	}
+	for shown < duration && len(out.Frames)+len(to.Frames) <= maxHoldFrames || len(out.Frames) == len(frames) {
+		out.Frames = append(out.Frames, to.Frames...)
+		shown += to.Duration()
+	}
+	return out, nil
 }
 
 // renderCanvas renders an item on the target's whole canvas, before
@@ -333,13 +403,11 @@ func CompileStored(ctx context.Context, items []Item, t Target, fetch Fetch) (*S
 	h.Write(doc)
 	seed := h.Sum64()
 
-	resolved := make([]Item, len(items))
-	for i, item := range items {
-		resolved[i] = item.WithEffect(rand.New(rand.NewPCG(seed, uint64(i))))
-	}
 	out := &Stored{}
-	for i := range resolved {
-		si, err := compileItem(ctx, EntryAt(resolved, i), t, fetch)
+	for i, item := range items {
+		prev := items[(i+len(items)-1)%len(items)]
+		item = item.WithEffect(rand.New(rand.NewPCG(seed, uint64(i))))
+		si, err := compileItem(ctx, prev, item, t, fetch)
 		if err != nil {
 			return nil, fmt.Errorf("item %d: %w", i+1, err)
 		}
@@ -348,18 +416,15 @@ func CompileStored(ctx context.Context, items []Item, t Target, fetch Fetch) (*S
 	return out, nil
 }
 
-// EntryAt is item i of a scene with its neighbours (the scene loops).
-func EntryAt(items []Item, i int) Entry {
-	n := len(items)
-	return Entry{Prev: items[(i+n-1)%n], Item: items[i], Next: items[(i+1)%n]}
-}
-
-func compileItem(ctx context.Context, e Entry, t Target, fetch Fetch) (StoredItem, error) {
-	// a loop count is rounded up to the display's time step: the animation
-	// keeps going until the next item starts
-	media, duration, err := RenderTimeline(ctx, e, t, fetch, time.Now(), Timeline{Stored: true})
+func compileItem(ctx context.Context, prev, item Item, t Target, fetch Fetch) (StoredItem, error) {
+	media, duration, err := RenderEntry(ctx, prev, item, t, fetch, time.Now())
 	if err != nil {
 		return StoredItem{}, err
+	}
+	if item.Duration == "" {
+		// a loop count is rounded up to the display's time step: the
+		// animation keeps looping until the next item starts
+		duration = (duration + TimeStep - 1).Truncate(TimeStep)
 	}
 	if duration%TimeStep != 0 || duration < TimeStep || duration.Seconds() > math.MaxUint16 {
 		return StoredItem{}, fmt.Errorf("%w: duration %v is not a multiple of %v", ErrNotStorable, duration, TimeStep)

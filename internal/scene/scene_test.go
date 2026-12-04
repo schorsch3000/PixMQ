@@ -160,11 +160,9 @@ func TestTransitionItems(t *testing.T) {
 	if got := stored.Items[1]; got.Type != idm.TypeGIF || got.Seconds != 10 {
 		t.Errorf("item 2: type %d, %d s", got.Type, got.Seconds)
 	}
-	// item 2: the second half of the slide (150 ms, 3 frames), the picture,
-	// the first half of the fade into item 1 (250 ms, 5 frames)
-	media, duration, err := RenderTimeline(context.Background(), EntryAt(items, 1), Target{Width: 32, Height: 32}, fetch, time.Now(), Timeline{})
-	if err != nil || len(media.Frames) != 9 || duration != 10*time.Second || media.Duration() != 10*time.Second {
-		t.Errorf("timeline: %v frames, %v long, item %v, %v", len(media.Frames), media.Duration(), duration, err)
+	media, duration, err := RenderEntry(context.Background(), items[0], items[1], Target{Width: 32, Height: 32}, fetch, time.Now())
+	if err != nil || len(media.Frames) != 7 || duration != 10*time.Second {
+		t.Errorf("entry: %v frames, %v, %v", len(media.Frames), duration, err)
 	}
 
 	bad, _ := Parse([]byte(`{"v":1,"items":[{"type":"image","url":"still.png"},
@@ -201,7 +199,7 @@ func TestRandomTransitionStable(t *testing.T) {
 }
 
 func TestEncodeLimited(t *testing.T) {
-	media, err := renderCanvas(context.Background(), Item{Type: "animation", URL: "anim.gif"}, Target{Width: 32, Height: 32}, fetch, time.Now())
+	media, err := Render(context.Background(), Item{Type: "animation", URL: "anim.gif"}, Target{Width: 32, Height: 32}, fetch, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

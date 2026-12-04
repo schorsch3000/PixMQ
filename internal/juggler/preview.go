@@ -66,23 +66,27 @@ func (j *Juggler) previewScene(ctx context.Context, sc *scene.Scene, w, h int) (
 	t := scene.Target{Width: w, Height: h}
 	ctx = scene.WithVariables(ctx, j.variable)
 	r := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	resolved := make([]scene.Item, len(items))
-	for i, item := range items {
-		resolved[i] = item.WithEffect(r)
-	}
 	out := &render.Media{}
 	now := time.Now()
-	for i := range resolved {
-		// long items are shortened in the middle: the transitions stay whole
-		media, _, err := scene.RenderTimeline(ctx, scene.EntryAt(resolved, i), t, j.fetch, now, scene.Timeline{MaxLength: previewItemMax})
+	for i, item := range items {
+		prev := items[(i+len(items)-1)%len(items)]
+		media, duration, err := scene.RenderEntry(ctx, prev, item.WithEffect(r), t, j.fetch, now)
 		if err != nil {
 			return nil, errItem{i + 1, err}
 		}
-		for _, f := range media.Frames {
-			if len(out.Frames) >= previewFrames {
-				break
+		show := min(duration, previewItemMax)
+		if !media.Animated() {
+			out.Frames = append(out.Frames, render.Frame{Image: media.Frames[0].Image, Delay: show})
+			continue
+		}
+		for shown := time.Duration(0); shown < show && len(out.Frames) < previewFrames; {
+			for _, f := range media.Frames {
+				if shown >= show || len(out.Frames) >= previewFrames {
+					break
+				}
+				out.Frames = append(out.Frames, f)
+				shown += f.Delay
 			}
-			out.Frames = append(out.Frames, f)
 		}
 	}
 	return out, nil

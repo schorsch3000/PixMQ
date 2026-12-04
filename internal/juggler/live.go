@@ -11,6 +11,7 @@ import (
 
 	"github.com/schorsch3000/PixMQ/internal/device"
 	"github.com/schorsch3000/PixMQ/internal/idm"
+	"github.com/schorsch3000/PixMQ/internal/render"
 	"github.com/schorsch3000/PixMQ/internal/scene"
 )
 
@@ -75,15 +76,9 @@ func (j *Juggler) stopLive(p *player) {
 func (j *Juggler) runLive(ctx context.Context, screen string, items []scene.Item, members []*member) {
 	lead := initialUploadLead
 	for ctx.Err() == nil {
-		// random transitions are picked anew on every pass, the same for all
-		// displays of a group and for both items a transition joins
-		r := rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
-		resolved := make([]scene.Item, len(items))
 		for i, item := range items {
-			resolved[i] = item.WithEffect(r)
-		}
-		for i, item := range resolved {
-			if err := j.playLive(ctx, scene.EntryAt(resolved, i), members, &lead); err != nil && ctx.Err() == nil {
+			prev := items[(i+len(items)-1)%len(items)]
+			if err := j.playLive(ctx, prev, item, members, &lead); err != nil && ctx.Err() == nil {
 				j.log.Warn("live item failed", "screen", screen, "type", item.Type, "err", err)
 				sleep(ctx, liveErrorPause)
 			}
@@ -94,12 +89,13 @@ func (j *Juggler) runLive(ctx context.Context, screen string, items []scene.Item
 	}
 }
 
-// playLive shows one item with "show now" for its duration, with the
-// halves of the transitions around it (scene.RenderTimeline). Dynamic items
-// are rendered again for every second, from that point of their timeline,
-// and uploaded when they changed; lead is the measured upload time.
-func (j *Juggler) playLive(ctx context.Context, e scene.Entry, members []*member, lead *time.Duration) error {
-	item := e.Item
+// playLive shows one item with "show now" for its duration, the first time
+// with its transition from prev. Dynamic items are rendered again for every
+// second and uploaded when they changed; lead is the measured upload time.
+func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members []*member, lead *time.Duration) error {
+	// a random transition is picked anew on every pass, the same for all
+	// displays of a group
+	item = item.WithEffect(rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	start := time.Now()
 	var end time.Time
 	shown := map[*member]uint32{} // CRC of what this item put on the display
@@ -116,19 +112,22 @@ func (j *Juggler) playLive(ctx context.Context, e scene.Entry, members []*member
 			if !item.Dynamic() && !end.IsZero() && showing && current.CRC == shown[m] {
 				continue // unchanged still or animation, nothing to render
 			}
-			if _, entered := shown[m]; entered && time.Now().Before(start.Add(item.TransitionLength()/2)) {
-				continue // let the incoming transition play before updating
+			if _, entered := shown[m]; entered && time.Now().Before(start.Add(item.TransitionLength())) {
+				continue // let the transition play before updating
 			}
-			var from time.Duration
-			if _, entered := shown[m]; entered {
-				from = max(now.Sub(start), 0) // the rest of the item, rendered for now
-			}
+			var media *render.Media
+			var err error
 			done := j.prepare([]*member{m})
-			media, d, err := scene.RenderTimeline(ctx, e, m.target, j.fetch, now, scene.Timeline{From: from})
-			done()
-			if err == nil && end.IsZero() {
-				end = start.Add(d)
+			if _, entered := shown[m]; !entered {
+				var d time.Duration
+				media, d, err = scene.RenderEntry(ctx, prev, item, m.target, j.fetch, now)
+				if err == nil && end.IsZero() {
+					end = start.Add(d)
+				}
+			} else {
+				media, err = scene.Render(ctx, item, m.target, j.fetch, now)
 			}
+			done()
 			if err != nil {
 				return err
 			}

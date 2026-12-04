@@ -19,6 +19,7 @@
   (`{{var:outside|%.1f °C}}`). Set them with `pixmq/variable/<name>/set`,
   the HTTP API or the web interface, or bind them to any MQTT topic with a
   query into its JSON or YAML (`pixmq/config/variable/<name>`).
+- Scene items can have a `name`, only for organizing them in the editor.
 - **Relays page**: the relays with their displays and signal strength, and
   what their scans found.
 - **What a display is doing**: the Displays page shows uploads with

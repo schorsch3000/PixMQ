@@ -328,7 +328,9 @@ export function scenePage(root, id) {
         h('div.item-head',
           h('button.item-toggle', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { isOpen ? open.delete(i) : open.add(i); renderItems(); } },
             (it.type === 'image' || it.type === 'animation') ? thumb(it.url, { class: 'mini' }) : h('span.item-icon', icon(ic)),
-            h('span.item-title', h('strong', label), h('span.muted', itemSummary(it)))),
+            h('span.item-title',
+              it.name ? h('strong', it.name, h('span.item-type', label)) : h('strong', label),
+              h('span.muted', itemSummary(it)))),
           h('div.item-actions',
             h('button.icon-only.play', {
               type: 'button', class: solo === i ? 'on' : '', 'aria-pressed': String(solo === i),
@@ -340,7 +342,18 @@ export function scenePage(root, id) {
             h('button.icon-only', { type: 'button', 'aria-label': 'Down', disabled: i === doc.items.length - 1, onclick: () => move(i, 1) }, icon('down')),
             h('button.icon-only', { type: 'button', 'aria-label': 'Duplicate', onclick: () => { doc.items.splice(i + 1, 0, structuredClone(it)); changed(true); } }, icon('copy')),
             h('button.icon-only.danger', { type: 'button', 'aria-label': 'Delete', onclick: () => { endSolo(); doc.items.splice(i, 1); open.delete(i); changed(true); } }, icon('trash')))),
-        isOpen && h('div.item-body', itemForm(it)));
+        isOpen && h('div.item-body',
+          field('Name', h('input', {
+            value: it.name || '', placeholder: 'optional, only to keep things apart', spellcheck: false,
+            oninput: (e) => {
+              const v = e.target.value.trim();
+              if (v) it.name = v; else delete it.name;
+              changed();
+              const title = e.target.closest('.item').querySelector('.item-title strong');
+              if (title) mount(title, v || label, v ? h('span.item-type', label) : null);
+            },
+          })),
+          itemForm(it)));
     }));
   };
 

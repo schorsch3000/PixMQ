@@ -215,3 +215,30 @@ func TestEncodeLimited(t *testing.T) {
 		t.Errorf("estimate for one chunk %v", d)
 	}
 }
+
+// Names only help people: they change nothing in what the displays get.
+func TestItemNamesChangeNothing(t *testing.T) {
+	doc := func(name string) []Item {
+		s, err := Parse([]byte(`{"v":1,"items":[{"type":"image","url":"still.png","duration":"5s"` + name + `},
+			{"type":"transition","effect":"random"` + name + `},{"type":"image","url":"anim.gif","duration":"5s"}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		items, err := Resolve(s, func(string) *Scene { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return items
+	}
+	target := Target{Width: 16, Height: 16}
+	a, err := CompileStored(context.Background(), doc(""), target, fetch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := CompileStored(context.Background(), doc(`,"name":"Morning sun"`), target, fetch)
+	for i := range a.Items {
+		if !bytes.Equal(a.Items[i].Data, b.Items[i].Data) {
+			t.Errorf("item %d differs with a name", i+1)
+		}
+	}
+}

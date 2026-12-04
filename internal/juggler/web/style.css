@@ -486,3 +486,4 @@ ul.plain { margin: 0; padding-left: 1.1rem; }
 .bars span:nth-child(3) { height: 75%; } .bars span:nth-child(4) { height: 100%; }
 .bars span.on { background: var(--accent); }
 .card-foot { margin-top: auto; padding-top: 0.5rem; justify-content: flex-end; }
+.item-type { margin-left: 0.5rem; font-weight: 500; font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }

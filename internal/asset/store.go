@@ -52,7 +52,7 @@ type Meta struct {
 }
 
 // Put checks that data is a PNG, JPEG or GIF image and stores it. name is
-// optional; uploading the same image again with a name renames it.
+// optional; the same image uploaded again gets it only if it has none.
 func (s *Store) Put(data []byte, name string) (Meta, error) {
 	if len(data) > maxSize {
 		return Meta{}, fmt.Errorf("larger than %d bytes", maxSize)
@@ -66,7 +66,7 @@ func (s *Store) Put(data []byte, name string) (Meta, error) {
 	path := filepath.Join(s.dir, id)
 	if _, err := os.Stat(path); err == nil {
 		m, err := s.Meta(id) // already there
-		if err == nil && name != "" && name != m.Name {
+		if err == nil && name != "" && m.Name == "" {
 			m.Name = name
 			err = s.writeMeta(m)
 		}

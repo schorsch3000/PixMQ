@@ -3,6 +3,7 @@
 
 import { h, icon, mount, api, run, toast, img, kb, ago, confirmDialog, promptDialog, modal } from './lib.js';
 import { store, subscribe, loadAssets } from './store.js';
+import { libraryBrowser, downloadPanel, isLibrary, libraryLabel } from './library.js';
 
 // uploadFiles uploads image files and returns their assets.
 export async function uploadFiles(files) {
@@ -34,7 +35,7 @@ function dropzone(onFiles, text = 'Drop images here or click to choose') {
 const isDrawing = (a) => /^drawing \(/.test(a.name || '');
 
 function assetCard(a, { onPick } = {}) {
-  const label = a.name || a.id.slice(0, 8) + '…';
+  const label = libraryLabel(a.name) || a.name || a.id.slice(0, 8) + '…';
   const meta = `${(a.format || '?').toUpperCase()} · ${a.width}×${a.height} · ${kb(a.size)}`;
   if (onPick) {
     return h('button.asset-card.pick', { type: 'button', onclick: () => onPick(a.url), title: label },
@@ -82,27 +83,34 @@ export function assetsPage(root) {
     },
   }, icon('trash'), 'Delete unused drawings');
 
+  const panel = downloadPanel();
   const render = () => {
     if (!store.info.uploads) {
       mount(root, h('div.page-head', h('h1', 'Images')),
         h('div.empty', h('p', 'Uploads need a data directory: start the Juggler with -data (PIXMQ_DATA). The Docker image has one.')));
       return;
     }
-    const counts = { images: store.assets.filter((a) => !isDrawing(a)).length, drawings: store.assets.filter(isDrawing).length, unused: store.assets.filter((a) => !a.used).length };
-    mount(filters, [['images', 'Images'], ['drawings', 'Drawings'], ['unused', 'Unused']].map(([k, label]) =>
+    const own = (a) => !isDrawing(a) && !isLibrary(a);
+    const counts = { images: store.assets.filter(own).length, library: store.assets.filter(isLibrary).length, drawings: store.assets.filter(isDrawing).length, unused: store.assets.filter((a) => !a.used).length };
+    mount(filters, [['images', 'Uploads'], ['library', 'Library'], ['drawings', 'Drawings'], ['unused', 'Unused']].map(([k, label]) =>
       h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === filter), class: k === filter ? 'on' : '', onclick: () => { filter = k; render(); } },
         label, h('span.count', counts[k]))));
-    const list = store.assets.filter((a) => (filter === 'images' ? !isDrawing(a) : filter === 'drawings' ? isDrawing(a) : !a.used));
-    mount(grid, list.length ? list.map((a) => assetCard(a)) : h('p.muted', 'Nothing here.'));
+    const list = store.assets.filter((a) => (filter === 'images' ? own(a) : filter === 'library' ? isLibrary(a) : filter === 'drawings' ? isDrawing(a) : !a.used));
+    libraryArea.hidden = filter !== 'library';
+    mount(grid, list.length ? list.map((a) => assetCard(a)) : h('p.muted', filter === 'library' ? 'Nothing taken from the library yet: browse it below or download all of it.' : 'Nothing here.'));
   };
+  const browser = h('details.library-browse', { ontoggle: (e) => { if (e.target.open && !e.target.dataset.built) { e.target.dataset.built = '1'; e.target.append(libraryBrowser()); } } },
+    h('summary', 'Browse the library'));
+  const libraryArea = h('div.library-area', { hidden: true }, panel, browser);
   mount(root,
     h('div.page-head', h('h1', 'Images'), h('div.row', filters, cleanup)),
     dropzone(uploadFiles),
+    libraryArea,
     grid);
   render();
   loadAssets().catch(() => {});
   const unsub = subscribe((what) => { if (what === 'assets' || what === 'all') render(); });
-  return unsub;
+  return () => { unsub(); panel.stop(); };
 }
 
 // pickAsset lets the user choose or upload an image; it resolves to its
@@ -119,10 +127,29 @@ export function pickAsset() {
     const close = modal((closeModal) => h('div.picker',
       h('div.dialog-head', h('h2', 'Choose an image'), h('button.icon-only', { type: 'button', 'aria-label': 'Close', onclick: () => finish(null) }, icon('x'))),
       store.info.uploads
-        ? [dropzone(async (files) => { const [a] = await uploadFiles(files); if (a) finish(a.url); }, 'Upload a new one'), grid]
+        ? pickerTabs([
+          ['Your images', () => [dropzone(async (files) => { const [a] = await uploadFiles(files); if (a) finish(a.url); }, 'Upload a new one'), grid]],
+          ['App library', () => libraryBrowser({ onPick: finish })],
+        ])
         : h('p.muted', 'Uploads need a data directory (-data). Use an http(s) URL instead.')), { wide: true });
     render();
     loadAssets().then(render).catch(() => {});
     document.querySelector('dialog:last-of-type')?.addEventListener('close', () => { if (!done) { done = true; resolve(null); } });
   });
+}
+
+// pickerTabs switches between parts of the picker; each is built when
+// first shown.
+function pickerTabs(tabs) {
+  const panel = h('div');
+  const built = new Map();
+  const bar = h('div.tabs');
+  const show = (i) => {
+    [...bar.children].forEach((b, k) => b.classList.toggle('on', k === i));
+    if (!built.has(i)) built.set(i, h('div', tabs[i][1]()));
+    mount(panel, built.get(i));
+  };
+  mount(bar, tabs.map(([label], i) => h('button', { type: 'button', onclick: () => show(i) }, label)));
+  show(0);
+  return h('div', bar, panel);
 }

@@ -19,6 +19,10 @@
   (`{{var:outside|%.1f °C}}`). Set them with `pixmq/variable/<name>/set`,
   the HTTP API or the web interface, or bind them to any MQTT topic with a
   query into its JSON or YAML (`pixmq/config/variable/<name>`).
+- **The official app's picture library** in the web interface: browse it by
+  category, take pictures into your images (also from the image picker),
+  or download all of it. Fetched from the maker's server for your own
+  Juggler, never shipped with PixMQ.
 - Scene items can have a `name`, only for organizing them in the editor.
 - **Relays page**: the relays with their displays and signal strength, and
   what their scans found.

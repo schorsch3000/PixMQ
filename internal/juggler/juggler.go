@@ -103,6 +103,7 @@ type Juggler struct {
 	configDocs map[string]map[string]json.RawMessage // kind -> ID -> document
 	waiters    map[string]chan drawResult            // "screen/op ID" -> HTTP request waiting for the result
 	uploads    *asset.Store                          // uploaded images, nil without a data directory
+	library    *library                              // the official app's picture library
 
 	connectedAt   time.Time // last connect to the broker, guarded by mu
 	discoveryWake chan struct{}
@@ -146,6 +147,7 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 		states:           map[string]screenState{},
 		configDocs:       map[string]map[string]json.RawMessage{},
 		waiters:          map[string]chan drawResult{},
+		library:          newLibrary(cfg.DataDir),
 	}
 }
 

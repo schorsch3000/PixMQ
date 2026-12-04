@@ -104,7 +104,12 @@ does:
 - **Variables**: their values, setting them, and binding them to an MQTT
   topic with a query you can try on the last message.
 - **Images**: upload by drag and drop, rename, see what is in use, and
-  delete the drawings no screen needs any more.
+  delete the drawings no screen needs any more; the **library of the
+  official app** (about 750 animations and 350 images for 32 × 32 in five
+  categories): browse it, take single pictures, or download all of it. The
+  image picker of scenes and interactive mode has it as a tab too. The
+  pictures belong to the app's maker: they are fetched from its server
+  into your Juggler's data directory and are not part of PixMQ.
 
 With `-http-token` it asks for the token once and keeps it in the browser.
 
@@ -343,6 +348,11 @@ the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
 | `GET /api/v1/testcard?size=32` | the calibration test card, uncorrected (PNG) |
 | `GET /api/v1/variables`, `GET`, `PUT`, `DELETE /api/v1/variables/{name}` | variables: values, where they came from, bindings and the last bound message; `PUT` sets the value (plain text body), `DELETE` removes it. Bindings are config documents of kind `variable` |
 | `POST /api/v1/query` | tries a query: `{"payload": "...", "format": "auto", "query": ".a.b"}` gives `{"value": ...}` |
+| `GET /api/v1/library` | the app library's categories, the state of a "download all" and how many pictures were taken |
+| `GET /api/v1/library/{type}/{category}?page=1&size=32x32` | a page of the library: `type` `animation` or `image`, `category` `everyday`, `festival`, `expression`, `creative`, `business`; `device=<id>` instead of `size` uses that display's size and model; each item says whether it is in your images (`asset`) |
+| `GET /api/v1/library/file/{id}?url=...` | a library picture (cached in the data directory) |
+| `POST /api/v1/library/import` | takes a picture into your images: `{"id", "url", "type", "category", "width", "height"}` from a page |
+| `POST`, `DELETE /api/v1/library/download-all?size=32x32` | starts or stops taking the whole library for that size |
 | `GET /api/v1/info` | version, transition effects and what this Juggler allows, for the web interface |
 
 ```sh

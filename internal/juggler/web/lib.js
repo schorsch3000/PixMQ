@@ -73,6 +73,7 @@ const ICONS = {
   send: svg('<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>'),
   key: svg('<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>'),
   refresh: svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
+  download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>'),
   x: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
   relay: svg('<path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/>'),
   variable: svg('<path d="M8 4c-3 0-3 2-3 4s-1 4-3 4c2 0 3 2 3 4s0 4 3 4M16 4c3 0 3 2 3 4s1 4 3 4c-2 0-3 2-3 4s0 4-3 4"/><path d="m10 9 4 6M14 9l-4 6"/>'),
@@ -186,8 +187,26 @@ export async function imageURL(path, { cache = false } = {}) {
 }
 
 // img is an <img> that loads path through the API.
+// Images load when they come into view (galleries can be long).
+const lazy = typeof IntersectionObserver !== 'undefined' && new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    if (e.isIntersecting) {
+      lazy.unobserve(e.target);
+      e.target.loadNow?.();
+    }
+  }
+}, { rootMargin: '300px' });
+
 export function img(path, attrs = {}, opts = {}) {
   const el = h('img', { alt: '', ...attrs });
+  el.loadNow = () => load(el, path, attrs, opts);
+  if (lazy) lazy.observe(el);
+  else el.loadNow();
+  return el;
+}
+
+function load(el, path, attrs, opts) {
+  el.loadNow = null;
   imageURL(path, opts).then((u) => {
     if (!opts.cache && el.dataset.url) URL.revokeObjectURL(el.dataset.url);
     el.dataset.url = u;
@@ -195,7 +214,6 @@ export function img(path, attrs = {}, opts = {}) {
   }).catch((e) => {
     el.replaceWith(h('div.img-error', { title: e.message, class: attrs.class }, '⚠'));
   });
-  return el;
 }
 
 // assetPath turns an asset:<id> URL into its API path, other URLs into

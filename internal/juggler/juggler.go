@@ -85,6 +85,7 @@ type Juggler struct {
 	canvases      map[string]*canvas.Canvas
 	pictures      map[string]*render.Media // by screen ID: what interactive mode shows
 	calibrations  map[string]*time.Timer   // by device ID: shows a calibration picture, ends when the timer fires
+	preparing     map[string]time.Time     // by device ID: rendering for it since
 
 	variables        map[string]variableState  // by name: the current values
 	variableConfigs  map[string]variableConfig // by name: bindings to topics
@@ -128,6 +129,7 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 		canvases:      map[string]*canvas.Canvas{},
 		pictures:      map[string]*render.Media{},
 		calibrations:  map[string]*time.Timer{},
+		preparing:     map[string]time.Time{},
 
 		variables:        map[string]variableState{},
 		variableConfigs:  map[string]variableConfig{},

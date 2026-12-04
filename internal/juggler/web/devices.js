@@ -2,7 +2,7 @@
 
 import { h, icon, mount, api, run, toast, field, select, toggle, confirmDialog, ago, debounce, pixels, thumb } from './lib.js';
 import { pickAsset } from './assets.js';
-import { store, subscribe, saveConfig, deviceName, controllingGroup, screenName } from './store.js';
+import { store, subscribe, saveConfig, deviceName, controllingGroup, screenName, pollFast } from './store.js';
 
 // advertisement reads firmware and panel type from the manufacturer data
 // (see idm.ParseAdvertisement).
@@ -24,13 +24,14 @@ export function devicesPage(root) {
   const table = h('div.table-wrap');
   const render = () => {
     mount(table, store.devices.length ? h('table',
-      h('thead', h('tr', ['Display', 'ID', 'Status', 'Firmware', 'Size', 'Since'].map((t) => h('th', t)))),
+      h('thead', h('tr', ['Display', 'ID', 'Status', 'Activity', 'Firmware', 'Size', 'Since'].map((t) => h('th', t)))),
       h('tbody', store.devices.map((d) => {
         const ad = advertisement(d);
         return h('tr',
           h('td', h('a', { href: '#/displays/' + encodeURIComponent(d.id) }, icon('device'), deviceName(d.id))),
           h('td.mono', d.id),
           h('td', status(d)),
+          h('td', activityChip(d)),
           h('td', ad.firmware || '–'),
           h('td', d.size ? `${d.size}×${d.size}` : '–'),
           h('td.muted', d.status?.since ? ago(d.status.since) : ''));
@@ -38,7 +39,9 @@ export function devicesPage(root) {
   };
   mount(root, h('div.page-head', h('h1', 'Displays')), table);
   render();
-  return subscribe(render);
+  const slow = pollFast();
+  const unsub = subscribe(render);
+  return () => { unsub(); slow(); };
 }
 
 export function devicePage(root, id) {
@@ -57,8 +60,10 @@ export function devicePage(root, id) {
     saveBtn.disabled = false;
   };
   const facts = h('dl.facts');
+  const activityBox = h('div.activity');
   const renderFacts = () => {
     const d = store.devices.find((x) => x.id === id);
+    mount(activityBox, d ? activityDetail(d) : h('p.muted', 'Not seen by a relay.'));
     const ad = d ? advertisement(d) : {};
     const group = controllingGroup(id);
     mount(facts,
@@ -99,13 +104,14 @@ export function devicePage(root, id) {
         field('Panel size', h('input', { type: 'number', value: doc.size ?? '', placeholder: 'from the display', oninput: (e) => set('size', e.target.value === '' ? undefined : +e.target.value) }),
           'Filled in from the display; change only if it is wrong.'),
         h('div.field', h('span.label', 'Relay'), enabled)),
-      h('section.panel', h('h2', 'Display'), facts)),
+      h('div.stack', h('section.panel', h('h2', 'Activity'), activityBox), h('section.panel', h('h2', 'Display'), facts))),
     colours.el);
   renderFacts();
   const unsub = subscribe(renderFacts);
+  const slow = pollFast();
   const beforeUnload = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', beforeUnload);
-  return () => { unsub(); window.removeEventListener('beforeunload', beforeUnload); colours.stop(); };
+  return () => { unsub(); slow(); window.removeEventListener('beforeunload', beforeUnload); colours.stop(); };
 }
 
 // Colour calibration: white balance and gamma, tried live on the display.
@@ -223,4 +229,73 @@ function tokenHeader() {
     const t = localStorage.getItem('pixmq-token');
     return t ? { Authorization: 'Bearer ' + t } : {};
   } catch { return {}; }
+}
+
+// --- activity ---
+
+const RATE = 4200; // bytes per second a display takes
+
+// state sums up what a display is doing, most important first.
+function activityState(d) {
+  const a = d.activity || {};
+  if (store.config.device[d.id]?.enabled === false) return { kind: 'off', label: 'disabled' };
+  if (!d.status?.connected) return { kind: 'bad', label: 'disconnected' };
+  if (a.op === 'upload') {
+    const p = a.total ? a.bytes / a.total : 0;
+    return { kind: 'busy', label: `uploading ${a.detail}`, progress: p, a };
+  }
+  if (a.op === 'command') return { kind: 'busy', label: a.detail || 'command', a };
+  if (d.calibrating) return { kind: 'warn', label: 'calibrating' };
+  if (d.preparing) return { kind: 'busy', label: 'preparing content' };
+  return { kind: 'idle', label: 'idle' };
+}
+
+function activityChip(d) {
+  const s = activityState(d);
+  return h('span.activity-chip', { class: s.kind },
+    s.kind === 'busy' && h('span.spinner', { 'aria-hidden': 'true' }),
+    s.label,
+    s.progress !== undefined && h('span.mini-bar', h('span', { style: { width: Math.round(s.progress * 100) + '%' } })),
+    s.progress !== undefined && ` ${Math.round(s.progress * 100)} %`,
+    s.a?.waiting > 0 && h('span.muted', ` +${s.a.waiting} waiting`));
+}
+
+function kb(n) { return n < 1024 ? n + ' B' : (n / 1024).toFixed(n < 10240 ? 1 : 0) + ' KB'; }
+function secs(s) { return s < 60 ? Math.round(s) + ' s' : Math.floor(s / 60) + ' min ' + Math.round(s % 60) + ' s'; }
+
+function activityDetail(d) {
+  const s = activityState(d);
+  const a = d.activity || {};
+  const rows = [];
+  rows.push(h('div.activity-now', activityChip(d)));
+  if (a.op === 'upload' && a.total) {
+    const elapsed = (Date.now() - new Date(a.started)) / 1000;
+    const rate = elapsed > 1 && a.bytes > 0 ? a.bytes / elapsed : RATE;
+    rows.push(h('div.progress', { role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(s.progress * 100) },
+      h('span', { style: { width: (s.progress * 100).toFixed(1) + '%' } })));
+    rows.push(h('p.muted', `${kb(a.bytes)} of ${kb(a.total)} · ${secs(elapsed)} so far · about ${secs((a.total - a.bytes) / rate)} left` +
+      (a.attempt > 1 ? ` · attempt ${a.attempt}` : '')));
+    rows.push(h('p.hint', 'The display stands still while it receives data.'));
+  }
+  if (a.waiting > 0) rows.push(h('p.muted', `${a.waiting} more operation${a.waiting > 1 ? 's' : ''} waiting for the display`));
+  if (d.preparing && s.label !== 'preparing content') rows.push(h('p.muted', 'The Juggler is also preparing the next content.'));
+  if (d.calibrating) rows.push(h('p.muted', 'The colour calibration has the display; its screen is paused.'));
+
+  const facts = [];
+  if (d.screen) {
+    const st = store.states[d.screen] || {};
+    facts.push(h('dt', 'Shows'), h('dd', h('a', { href: '#/screens/' + encodeURIComponent(d.screen) }, screenName(d.screen)),
+      st.mode === 'interactive' ? ' · interactive' : st.scene ? ` · ${st.scene} (${st.playback || '…'})` : ''));
+  } else {
+    facts.push(h('dt', 'Shows'), h('dd.muted', 'no screen config'));
+  }
+  if (a.last_upload) {
+    const u = a.last_upload;
+    facts.push(h('dt', 'Last upload'), h('dd', `${u.target}, ${kb(u.bytes)}, ${u.already ? 'already on the display' : secs(u.took_ns / 1e9)} · ${ago(u.at)}`));
+  }
+  if (a.last_error) {
+    facts.push(h('dt', 'Last error'), h('dd.error', `${a.last_error.op}: ${a.last_error.error} · ${ago(a.last_error.at)}`));
+  }
+  rows.push(h('dl.facts', facts));
+  return rows;
 }

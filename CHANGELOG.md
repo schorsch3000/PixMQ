@@ -19,6 +19,9 @@
   (`{{var:outside|%.1f °C}}`). Set them with `pixmq/variable/<name>/set`,
   the HTTP API or the web interface, or bind them to any MQTT topic with a
   query into its JSON or YAML (`pixmq/config/variable/<name>`).
+- **What a display is doing**: the Displays page shows uploads with
+  progress and time left, commands, content being prepared, calibration,
+  waiting operations, the last upload and the last error.
 - **Transitions overlap the items**: a transition is centred on the change
   of items and animations on both sides keep playing through it, instead of
   freezing the last and first frames.

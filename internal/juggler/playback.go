@@ -347,9 +347,11 @@ func (j *Juggler) apply(p *player) error {
 
 	ctx, cancel := context.WithTimeout(scene.WithVariables(context.Background(), j.variable), applyTimeout)
 	defer cancel()
+	done := j.prepare(ready)
 	for _, m := range ready {
 		stored, err := scene.CompileStored(ctx, items, m.target, j.fetch)
 		if errors.Is(err, scene.ErrNotStorable) {
+			done()
 			keepLive = true
 			state.Playback, state.Items = "live", len(items)
 			j.startLive(p, items, ready)
@@ -357,12 +359,14 @@ func (j *Juggler) apply(p *player) error {
 			return nil
 		}
 		if err != nil {
+			done()
 			state.Error = err.Error()
 			j.publishState(p, state)
 			return err
 		}
 		m.items = stored.Items
 	}
+	done()
 	state.Items = len(ready[0].items)
 	var total int
 	for _, item := range ready[0].items {
@@ -587,4 +591,21 @@ func whiteBalance(v any) [3]float64 {
 		wb[i] = f / 255
 	}
 	return wb
+}
+
+// prepare marks displays as being rendered for (the web interface shows
+// it); the returned function ends that.
+func (j *Juggler) prepare(members []*member) func() {
+	j.mu.Lock()
+	for _, m := range members {
+		j.preparing[m.d.ID] = time.Now()
+	}
+	j.mu.Unlock()
+	return func() {
+		j.mu.Lock()
+		for _, m := range members {
+			delete(j.preparing, m.d.ID)
+		}
+		j.mu.Unlock()
+	}
 }

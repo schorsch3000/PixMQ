@@ -315,6 +315,9 @@ type Device struct {
 	down   chan struct{} // closed when the current connection ends
 	slots  map[byte]Slot // index -> item, since the display connected
 
+	activity Activity // what it is busy with, see begin
+	waiting  int      // operations waiting for op
+
 	rx      chan []byte
 	results chan result
 }
@@ -383,9 +386,9 @@ func (d *Device) Slot(index byte) (Slot, bool) {
 }
 
 // Command sends a command and waits for its acknowledgement.
-func (d *Device) Command(ctx context.Context, msg []byte) error {
-	d.op.Lock()
-	defer d.op.Unlock()
+func (d *Device) Command(ctx context.Context, msg []byte) (err error) {
+	end := d.begin("command", commandName(msg))
+	defer func() { end(err) }()
 	n, err := d.exchangeRetry(ctx, msg, func(n []byte) bool { _, ok := idm.ParseAck(msg, n); return ok })
 	if err != nil {
 		return err
@@ -398,9 +401,9 @@ func (d *Device) Command(ctx context.Context, msg []byte) error {
 
 // SetTime sets the display's clock and returns its device info, which the
 // display sends as the reply.
-func (d *Device) SetTime(ctx context.Context, t time.Time) (idm.DeviceInfo, error) {
-	d.op.Lock()
-	defer d.op.Unlock()
+func (d *Device) SetTime(ctx context.Context, t time.Time) (_ idm.DeviceInfo, err error) {
+	end := d.begin("command", "set clock")
+	defer func() { end(err) }()
 	n, err := d.exchangeRetry(ctx, idm.SetTime(t), func(n []byte) bool { _, ok := idm.ParseDeviceInfo(n); return ok })
 	if err != nil {
 		return idm.DeviceInfo{}, err
@@ -427,14 +430,16 @@ func (d *Device) DeleteSlots(ctx context.Context, slots ...byte) error {
 // slot (0 to 11, shown for seconds in the slot cycle) or to
 // idm.IndexShowNow. If the display rejects a chunk or does not answer, the
 // upload is started again from the first chunk.
-func (d *Device) Upload(ctx context.Context, kind byte, data []byte, index byte, seconds uint16) error {
-	d.op.Lock()
-	defer d.op.Unlock()
-	var err error
+func (d *Device) Upload(ctx context.Context, kind byte, data []byte, index byte, seconds uint16) (err error) {
+	end := d.begin("upload", target(index))
+	defer func() { end(err) }()
+	start := time.Now()
 	for attempt := 1; attempt <= uploadAttempts; attempt++ {
-		err = d.upload(ctx, kind, data, index, seconds)
+		var already bool
+		already, err = d.upload(ctx, kind, data, index, seconds, attempt)
 		if err == nil {
 			d.mu.Lock()
+			d.activity.LastUpload = &UploadRecord{At: time.Now(), Target: target(index), Bytes: len(data), Took: time.Since(start), Already: already}
 			d.slots[index] = Slot{Type: kind, CRC: crc32.ChecksumIEEE(data), Size: len(data), Seconds: seconds}
 			if index != idm.IndexShowNow {
 				delete(d.slots, idm.IndexShowNow) // storing restarts the slot cycle
@@ -451,21 +456,27 @@ func (d *Device) Upload(ctx context.Context, kind byte, data []byte, index byte,
 	return err
 }
 
-func (d *Device) upload(ctx context.Context, kind byte, data []byte, index byte, seconds uint16) error {
+// upload sends the chunks; already tells that the display reported
+// finished before the last chunk (it had the data).
+func (d *Device) upload(ctx context.Context, kind byte, data []byte, index byte, seconds uint16, attempt int) (already bool, err error) {
 	chunks := idm.UploadChunks(kind, data, index, seconds)
+	sent := 0
+	d.progress(0, len(data), attempt)
 	for i, chunk := range chunks {
 		n, err := d.exchange(ctx, chunk, func(n []byte) bool { _, ok := idm.ParseUploadAck(kind, n); return ok })
 		if err != nil {
-			return fmt.Errorf("chunk %d of %d: %w", i+1, len(chunks), err)
+			return false, fmt.Errorf("chunk %d of %d: %w", i+1, len(chunks), err)
 		}
+		sent += len(chunk) - 16
+		d.progress(sent, len(data), attempt)
 		switch status, _ := idm.ParseUploadAck(kind, n); status {
 		case idm.UploadFinished:
-			return nil
+			return i < len(chunks)-1, nil
 		case idm.UploadRejected:
-			return fmt.Errorf("chunk %d of %d: %w (% x)", i+1, len(chunks), ErrRejected, n)
+			return false, fmt.Errorf("chunk %d of %d: %w (% x)", i+1, len(chunks), ErrRejected, n)
 		}
 	}
-	return errors.New("all chunks sent, but the display did not report finished")
+	return false, errors.New("all chunks sent, but the display did not report finished")
 }
 
 // exchangeRetry is exchange, sent once more if the display did not answer.

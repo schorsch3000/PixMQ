@@ -270,3 +270,38 @@ func TestRelayOffline(t *testing.T) {
 	disp.RepublishStatus()
 	waitFor(t, "connected again", d.Connected)
 }
+
+func TestActivity(t *testing.T) {
+	bus, disp := setup(t)
+	d := bus.Device(testID)
+	disp.Connect()
+	waitFor(t, "connected", d.Connected)
+
+	var during []Activity
+	var mu sync.Mutex
+	disp.OnMessage(func(msg []byte) bool {
+		mu.Lock()
+		during = append(during, d.Activity())
+		mu.Unlock()
+		return false
+	})
+	data := bytes.Repeat([]byte{1, 2, 3}, 4000) // 3 chunks
+	if err := d.Upload(context.Background(), idm.TypeGIF, data, 2, 5); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	if len(during) != 3 || during[0].Op != "upload" || during[0].Detail != "slot 2" || during[2].Bytes != 2*4096 || during[2].Total != len(data) {
+		t.Errorf("during the upload: %+v", during)
+	}
+	mu.Unlock()
+	a := d.Activity()
+	if a.Op != "" || a.LastUpload == nil || a.LastUpload.Bytes != len(data) || a.LastUpload.Target != "slot 2" || a.LastUpload.Already {
+		t.Errorf("after: %+v %+v", a, a.LastUpload)
+	}
+
+	disp.Drop()
+	d.Command(context.Background(), idm.Brightness(50))
+	if a := d.Activity(); a.LastError == nil || a.LastError.Op != "command brightness" {
+		t.Errorf("last error: %+v", a.LastError)
+	}
+}

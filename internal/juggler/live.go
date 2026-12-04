@@ -123,7 +123,9 @@ func (j *Juggler) playLive(ctx context.Context, e scene.Entry, members []*member
 			if _, entered := shown[m]; entered {
 				from = max(now.Sub(start), 0) // the rest of the item, rendered for now
 			}
+			done := j.prepare([]*member{m})
 			media, d, err := scene.RenderTimeline(ctx, e, m.target, j.fetch, now, scene.Timeline{From: from})
+			done()
 			if err == nil && end.IsZero() {
 				end = start.Add(d)
 			}

@@ -99,12 +99,23 @@ export async function command(screen, cmd, value) {
 }
 
 let timer = null;
+let fast = 0;
 export function startPolling() {
   const tick = async () => {
     if (!document.hidden) await loadLive().catch(() => {});
-    timer = setTimeout(tick, 3000);
+    timer = setTimeout(tick, fast > 0 ? 1000 : 3000);
   };
   if (!timer) timer = setTimeout(tick, 3000);
+}
+
+// pollFast makes live data come every second (e.g. while upload progress
+// is shown); the returned function ends that.
+export function pollFast() {
+  fast++;
+  clearTimeout(timer);
+  timer = null;
+  startPolling();
+  return () => { fast = Math.max(fast - 1, 0); };
 }
 
 // names

@@ -209,10 +209,16 @@ func (j *Juggler) httpConfigDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 type deviceView struct {
-	ID     string        `json:"id"`
-	Status device.Status `json:"status"`
-	Info   device.Info   `json:"info"`
-	Size   int           `json:"size,omitempty"`
+	ID       string          `json:"id"`
+	Status   device.Status   `json:"status"`
+	Info     device.Info     `json:"info"`
+	Size     int             `json:"size,omitempty"`
+	Activity device.Activity `json:"activity"`
+	// the Juggler's side: which screen controls the display, whether it is
+	// rendering for it, whether it is being calibrated
+	Screen      string    `json:"screen,omitempty"`
+	Preparing   time.Time `json:"preparing,omitzero"`
+	Calibrating bool      `json:"calibrating,omitempty"`
 }
 
 func (j *Juggler) httpDevices(w http.ResponseWriter, r *http.Request) {
@@ -222,9 +228,13 @@ func (j *Juggler) httpDevices(w http.ResponseWriter, r *http.Request) {
 			continue // not a display a relay has seen
 		}
 		j.mu.Lock()
-		size := j.sizeLocked(d.ID)
+		v := deviceView{ID: d.ID, Status: d.Status(), Info: d.Info(), Size: j.sizeLocked(d.ID), Activity: d.Activity(),
+			Preparing: j.preparing[d.ID], Calibrating: j.calibrations[d.ID] != nil}
+		if s := j.ownerLocked(d.ID); s != "" && (j.screens[s] != screenConfig{}) {
+			v.Screen = s
+		}
 		j.mu.Unlock()
-		list = append(list, deviceView{ID: d.ID, Status: d.Status(), Info: d.Info(), Size: size})
+		list = append(list, v)
 	}
 	slices.SortFunc(list, func(a, b deviceView) int { return strings.Compare(a.ID, b.ID) })
 	httpJSON(w, http.StatusOK, list)

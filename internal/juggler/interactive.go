@@ -187,6 +187,8 @@ func (j *Juggler) applyInteractive(p *player, groupType string, ready []*member,
 	}
 	state.Layers = c.Layers()
 
+	done := j.prepare(ready)
+	defer done()
 	composed := c.Compose()
 	j.mu.Lock()
 	j.pictures[p.screen] = composed

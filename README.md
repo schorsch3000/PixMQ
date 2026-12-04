@@ -89,7 +89,10 @@ does:
   last, and whether the scene is stored in the displays or played live.
 - **Groups**: members, mirror or tiled, and the tiled layout by dragging
   the displays into place.
-- **Displays**: status, firmware, name, rotation, upload limit, disabling a
+- **Displays**: status and what each display is busy with right now
+  (uploading with progress and time left, a command, preparing content,
+  calibration, operations waiting), its last upload and last error;
+  firmware, name, rotation, upload limit, disabling a
   display for the official app, and **colour calibration**: sliders for
   red, green, blue and gamma that the display shows live on a test card (or
   your own picture) while you compare it with the monitor.
@@ -319,7 +322,7 @@ the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
 |---|---|
 | `GET /api/v1/config/{kind}` | all documents of a kind: `device`, `scene`, `group`, `screen`, `variable` |
 | `GET`, `PUT`, `DELETE /api/v1/config/{kind}/{id}` | one config document; `PUT` checks it and publishes it to MQTT |
-| `GET /api/v1/devices` | the displays with relay status, info and size |
+| `GET /api/v1/devices` | the displays with relay status, info and size, what they are busy with (`activity`: the running upload with its progress or command, operations waiting, the last upload and the last error), the screen that controls them, and whether the Juggler is preparing content for them or calibrating them |
 | `GET /api/v1/screens`, `GET /api/v1/screens/{id}` | screen states |
 | `POST /api/v1/screens/{id}/cmd/{command}` | a command, the value as body |
 | `POST /api/v1/screens/{id}/draw` | draw operations (JSON), or an image (`Content-Type: image/...`) with the query parameters `layer`, `rect=x,y,w,h`, `fit`, `alpha`; answers with the results |

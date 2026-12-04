@@ -453,3 +453,20 @@ ul.plain { margin: 0; padding-left: 1.1rem; }
 .calib-slider { display: grid; grid-template-columns: 5rem 1fr 3rem; align-items: center; gap: 0.75rem; }
 .calib-slider .label { font-size: 0.8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .calib-slider output { font-variant-numeric: tabular-nums; text-align: right; }
+
+/* display activity */
+.stack { display: flex; flex-direction: column; gap: 1.25rem; }
+.activity { display: flex; flex-direction: column; gap: 0.6rem; }
+.activity-chip { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.activity-chip.idle { color: var(--muted); font-weight: 500; }
+.activity-chip.busy { color: var(--info); }
+.activity-chip.warn { color: var(--warn); }
+.activity-chip.bad, .activity-chip.off { color: var(--muted); font-weight: 500; }
+.activity-now .activity-chip { font-size: 1rem; }
+.spinner { width: 0.8em; height: 0.8em; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.mini-bar { display: inline-block; width: 48px; height: 5px; border-radius: 3px; background: var(--line-2); overflow: hidden; }
+.mini-bar span { display: block; height: 100%; background: var(--info); }
+.progress { height: 10px; border-radius: 5px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
+.progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--info), var(--accent)); transition: width 0.8s linear; }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }

@@ -237,7 +237,7 @@ const RATE = 4200; // bytes per second a display takes
 
 // state sums up what a display is doing, most important first.
 function activityState(d) {
-  const a = d.activity || {};
+  const a = { bytes: 0, total: 0, waiting: 0, ...d.activity }; // the API leaves out zeros
   if (store.config.device[d.id]?.enabled === false) return { kind: 'off', label: 'disabled' };
   if (!d.status?.connected) return { kind: 'bad', label: 'disconnected' };
   if (a.op === 'upload') {
@@ -265,7 +265,7 @@ function secs(s) { return s < 60 ? Math.round(s) + ' s' : Math.floor(s / 60) + '
 
 function activityDetail(d) {
   const s = activityState(d);
-  const a = d.activity || {};
+  const a = { bytes: 0, total: 0, waiting: 0, ...d.activity }; // the API leaves out zeros
   const rows = [];
   rows.push(h('div.activity-now', activityChip(d)));
   if (a.op === 'upload' && a.total) {

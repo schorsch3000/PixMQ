@@ -25,7 +25,7 @@ func main() {
 	flag.StringVar(&cfg.Password, "password", env("PIXMQ_PASSWORD", ""), "MQTT password")
 	flag.StringVar(&cfg.ID, "id", env("PIXMQ_RELAY_ID", hostname), "relay ID")
 	flag.StringVar(&cfg.Prefix, "prefix", env("PIXMQ_PREFIX", "pixmq"), "topic prefix")
-	flag.StringVar(&cfg.Adapter, "adapter", env("PIXMQ_ADAPTER", "hci0"), "Bluetooth adapter")
+	flag.StringVar(&cfg.Adapter, "adapter", env("PIXMQ_ADAPTER", "hci0"), "Bluetooth adapter (Linux: hci0, hci1, ...; other systems use their only one)")
 	flag.DurationVar(&cfg.ScanInterval, "scan-interval", 5*time.Minute, "how often to look for new displays while all known ones are connected")
 	flag.DurationVar(&cfg.ScanDuration, "scan-duration", 5*time.Second, "length of one scan")
 	debug := flag.Bool("debug", false, "debug logging")

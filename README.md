@@ -20,16 +20,23 @@ How it works and why: [DESIGN.md](DESIGN.md). Measured hardware behaviour:
 
 Requirements: an MQTT broker with persistence enabled (Mosquitto:
 `persistence true`, otherwise the configuration is lost when the broker
-restarts), Go 1.27 to build, BlueZ on the relay machine.
+restarts), Go 1.27 to build, BlueZ on a Linux relay machine.
 
-Download the archive for your machine from the GitHub releases:
+The GitHub releases have a package per program and machine,
+`pixmq-juggler-<version>-<platform>` and `pixmq-relay-<version>-<platform>`:
 `linux-arm64` (Raspberry Pi 3/4/5 with a 64 bit OS), `linux-armv7` (32 bit
-OS), `linux-armv6` (Pi Zero, Pi 1), `linux-amd64` (PCs). Or build them:
-`make dist VERSION=v0.1.0` (all archives in `dist/`), `make arm64` (only
-the programs, in `build/`). A release is built by GitHub Actions when a tag
-`v*` is pushed.
+OS), `linux-armv6` (Pi Zero, Pi 1), `linux-amd64` (PCs), `windows-amd64`,
+`windows-arm64` (zip), and for the Juggler also `darwin-amd64`,
+`darwin-arm64` (macOS). The relay on Windows uses the system's Bluetooth
+(Windows 10 or newer, no adapter choice); it has not been tried on real
+hardware yet. The relay is not built for macOS: its Bluetooth library
+needs cgo there (build it on a Mac: `go build ./cmd/pixmq-relay`).
 
-On the relay machine, in the unpacked archive (the same for
+Build them yourself with `make release VERSION=v0.1.0` (all packages in
+`release/`) or `make` (the programs for this machine, in `build/`). A
+release is built by GitHub Actions when a tag `v*` is pushed.
+
+On the relay machine, in the unpacked package (the same for
 `pixmq-juggler` wherever it runs; both can run on the same Pi):
 
 ```sh

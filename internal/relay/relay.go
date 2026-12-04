@@ -58,9 +58,9 @@ type Relay struct {
 
 // New creates a relay. Call Run to start it.
 func New(cfg Config, log *slog.Logger) *Relay {
-	adapter := bluetooth.DefaultAdapter
-	if cfg.Adapter != "" && cfg.Adapter != "hci0" {
-		adapter = bluetooth.NewAdapter(cfg.Adapter)
+	adapter, err := selectAdapter(cfg.Adapter)
+	if err != nil {
+		log.Warn("using the default Bluetooth adapter", "err", err)
 	}
 	return &Relay{
 		cfg:     cfg,

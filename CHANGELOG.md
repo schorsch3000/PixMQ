@@ -19,6 +19,10 @@
   (`{{var:outside|%.1f °C}}`). Set them with `pixmq/variable/<name>/set`,
   the HTTP API or the web interface, or bind them to any MQTT topic with a
   query into its JSON or YAML (`pixmq/config/variable/<name>`).
+- **Release packages per program**: `pixmq-juggler-…` and `pixmq-relay-…`
+  for each platform, new for **Windows** (amd64, arm64; the relay with the
+  system's Bluetooth, not tried on hardware yet) and the Juggler for
+  **macOS**. `make release` replaces `make dist` (packages in `release/`).
 - **The official app's picture library** in the web interface: browse it by
   category, take pictures into your images (also from the image picker),
   or download all of it. Fetched from the maker's server for your own

@@ -152,8 +152,9 @@ func (b *Bus) handleRelayStatus(topic string, payload []byte) {
 	}
 	b.mu.Lock()
 	b.offline[parts[1]] = !s.Online
-	if len(payload) == 0 {
+	if len(payload) == 0 { // forgotten
 		delete(b.relays, parts[1])
+		delete(b.offline, parts[1])
 	} else {
 		s.ID, s.Updated = parts[1], time.Now()
 		b.relays[parts[1]] = s

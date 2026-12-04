@@ -99,7 +99,8 @@ does:
   red, green, blue and gamma that the display shows live on a test card (or
   your own picture) while you compare it with the monitor.
 - **Relays**: which relays are online (version, adapter), the displays each
-  holds with their signal, and which other displays their scans found.
+  holds with their signal, and which other displays their scans found;
+  offline relays can be forgotten.
 - **Variables**: their values, setting them, and binding them to an MQTT
   topic with a query you can try on the last message.
 - **Images**: upload by drag and drop, rename, see what is in use, and
@@ -324,6 +325,7 @@ the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
 | `GET /api/v1/config/{kind}` | all documents of a kind: `device`, `scene`, `group`, `screen`, `variable` |
 | `GET`, `PUT`, `DELETE /api/v1/config/{kind}/{id}` | one config document; `PUT` checks it and publishes it to MQTT |
 | `GET /api/v1/devices` | the displays with relay status, info and size, what they are busy with (`activity`: the running upload with its progress or command, operations waiting, the last upload and the last error), the screen that controls them, and whether the Juggler is preparing content for them or calibrating them |
+| `DELETE /api/v1/relays/{id}` | forget an offline relay: removes its status and what its scans saw from the broker |
 | `GET /api/v1/relays` | the relays (online, version, adapter), the displays each holds with their signal, and the displays their scans found (`sees`, with the relay that holds them, if any) |
 | `GET /api/v1/screens`, `GET /api/v1/screens/{id}` | screen states |
 | `POST /api/v1/screens/{id}/cmd/{command}` | a command, the value as body |

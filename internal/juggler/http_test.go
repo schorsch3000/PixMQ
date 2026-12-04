@@ -343,4 +343,22 @@ func TestHTTPRelays(t *testing.T) {
 	if local.ID != "test" || !local.Online || local.Version != "v9" || len(local.Displays) != 2 {
 		t.Errorf("test: %+v", local)
 	}
+
+	// forgetting: only offline relays, and their seen reports go too
+	if code, _ := call(t, srv, "DELETE", "/api/v1/relays/test", "", nil); code != http.StatusConflict {
+		t.Errorf("forgot an online relay: %d", code)
+	}
+	if code, body := call(t, srv, "DELETE", "/api/v1/relays/far", "", nil); code != http.StatusNoContent {
+		t.Fatalf("forget: %d %s", code, body)
+	}
+	e.waitFor("far forgotten", func() bool {
+		_, body := call(t, srv, "GET", "/api/v1/relays", "", nil)
+		return !strings.Contains(body, `"far"`)
+	})
+	if e.b.Retained("pixmq/relay/far/status") != nil || e.b.Retained("pixmq/device/"+d1+"/seen/far") != nil {
+		t.Error("retained topics of the forgotten relay are left")
+	}
+	if code, _ := call(t, srv, "DELETE", "/api/v1/relays/nobody", "", nil); code != http.StatusNotFound {
+		t.Errorf("unknown relay: %d", code)
+	}
 }

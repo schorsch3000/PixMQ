@@ -31,6 +31,40 @@ type relaySighting struct {
 	HeldBy string    `json:"held_by,omitempty"` // the relay connected to it, if any
 }
 
+// httpRelayForget removes what an offline relay left on the broker: its
+// status and what its scans saw. It shows up again when it comes back.
+func (j *Juggler) httpRelayForget(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	known := false
+	for _, rl := range j.bus.Relays() {
+		if rl.ID == id {
+			if rl.Online {
+				httpError(w, http.StatusConflict, "the relay is online; stop it first")
+				return
+			}
+			known = true
+		}
+	}
+	var topics []string
+	for _, d := range j.bus.Devices() {
+		if _, ok := j.bus.SeenBy(d.ID)[id]; ok {
+			topics = append(topics, j.topic("device", d.ID, "seen", id))
+		}
+	}
+	if !known && len(topics) == 0 {
+		httpError(w, http.StatusNotFound, "no such relay")
+		return
+	}
+	for _, t := range append(topics, j.topic("relay", id, "status")) {
+		if err := j.broker.Publish(t, true, nil); err != nil {
+			httpError(w, http.StatusBadGateway, "broker: "+err.Error())
+			return
+		}
+	}
+	j.log.Info("relay forgotten", "relay", id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (j *Juggler) httpRelays(w http.ResponseWriter, r *http.Request) {
 	views := map[string]*relayView{}
 	view := func(id string) *relayView {

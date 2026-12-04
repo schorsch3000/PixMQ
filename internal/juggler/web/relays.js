@@ -1,7 +1,7 @@
 // Relays: the Bluetooth bridges, which displays each holds and which it
 // can see.
 
-import { h, icon, mount, api, ago } from './lib.js';
+import { h, icon, mount, api, ago, run, confirmDialog } from './lib.js';
 import { subscribe, deviceName, pollFast } from './store.js';
 
 // signal draws an RSSI as bars: -55 dB and better is excellent, below -85
@@ -14,7 +14,7 @@ function signal(rssi) {
     `${rssi} dB`);
 }
 
-function relayCard(r) {
+function relayCard(r, reload) {
   const state = !r.known ? h('span.badge.warn', 'no status') : r.online ? h('span.badge.ok', 'online') : h('span.badge.bad', 'offline');
   const free = r.sees.filter((s) => !s.held_by);
   const elsewhere = r.sees.filter((s) => s.held_by && s.held_by !== r.id);
@@ -34,7 +34,16 @@ function relayCard(r) {
         h('a', { href: '#/displays/' + encodeURIComponent(s.id) }, icon('device'), deviceName(s.id)),
         signal(s.rssi),
         h('span.muted', s.held_by ? `held by ${s.held_by}` : 'free', ' · seen ', ago(s.at))))),
-    ]);
+    ],
+    !r.online && h('div.row.card-foot',
+      h('button.danger.small', {
+        type: 'button',
+        onclick: async () => {
+          if (!(await confirmDialog(`Forget the relay ${r.id}? Its status and what its scans saw are removed from the broker. It shows up again when it comes back online.`, { ok: 'Forget' }))) return;
+          await run(() => api('DELETE', '/relays/' + encodeURIComponent(r.id)), `${r.id} forgotten`);
+          reload();
+        },
+      }, icon('trash'), 'Forget')));
 }
 
 export function relaysPage(root) {
@@ -46,7 +55,7 @@ export function relaysPage(root) {
       const k = JSON.stringify(relays);
       if (k === last) return;
       last = k;
-      mount(grid, relays.length ? relays.map(relayCard)
+      mount(grid, relays.length ? relays.map((r) => relayCard(r, () => { last = ''; load(); }))
         : h('div.empty', h('p', 'No relay has reported yet. Start pixmq-relay near your displays.')));
     } catch (e) {
       mount(grid, h('p.msg.error', e.message));

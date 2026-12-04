@@ -52,6 +52,8 @@ type Relay struct {
 	mu       sync.Mutex
 	devices  map[string]*device // by device ID
 	lastScan time.Time
+	peers    peers
+	started  time.Time
 }
 
 // New creates a relay. Call Run to start it.
@@ -65,11 +67,13 @@ func New(cfg Config, log *slog.Logger) *Relay {
 		log:     log,
 		adapter: adapter,
 		devices: map[string]*device{},
+		peers:   newPeers(),
 	}
 }
 
 // Run connects to the broker and the adapter and runs until stop is closed.
 func (r *Relay) Run(stop <-chan struct{}) error {
+	r.started = time.Now()
 	if err := r.adapter.Enable(); err != nil {
 		return fmt.Errorf("enable bluetooth adapter: %w", err)
 	}
@@ -124,12 +128,16 @@ func (r *Relay) mqttOptions() *mqtt.ClientOptions {
 		r.publish(r.topic("relay", r.cfg.ID, "status"), true, r.statusOnline())
 		c.Subscribe(r.topic("device", "+", "tx"), qos, r.onTx)
 		c.Subscribe(r.topic("config", "device", "+"), qos, r.onDeviceConfig)
+		r.subscribePeers(c)
 
-		// the broker may have lost retained state, publish it again
+		// the broker may have lost retained state, publish it again; the
+		// status only where it is still this relay's
 		r.mu.Lock()
 		for _, d := range r.devices {
 			r.publishInfoLocked(d)
-			r.publishStatusLocked(d)
+			if d.conn != nil || r.peers.status[d.id].Relay == r.cfg.ID {
+				r.publishStatusLocked(d)
+			}
 		}
 		r.mu.Unlock()
 	})
@@ -199,6 +207,8 @@ func (r *Relay) onTx(_ mqtt.Client, msg mqtt.Message) {
 	defer r.mu.Unlock()
 	d := r.devices[id]
 	switch {
+	case (d == nil || d.conn == nil) && r.peers.holder(id) != "" && r.peers.holder(id) != r.cfg.ID:
+		// another relay holds it and answers
 	case d == nil || d.conn == nil:
 		r.publishResult(id, result{V: 1, Bytes: len(payload), Error: "not connected"})
 	case len(payload) == 0:

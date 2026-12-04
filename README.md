@@ -58,7 +58,9 @@ docker compose --profile broker up -d      # plus a bundled Mosquitto
 Local pictures go into `./assets` and are used as `file:///assets/name.png`.
 On machines without displays nearby, run only the Juggler
 (`docker compose up -d juggler`); for more rooms run only the relay, each
-with its own `PIXMQ_RELAY_ID`.
+with its own `PIXMQ_RELAY_ID`. Relays may overlap: a display goes to the
+relay with the best signal and moves to another one within about half a
+minute when its relay stops.
 
 Settings come from `/etc/pixmq/pixmq.env` or flags (`-help`): broker URL and
 credentials, topic prefix (default `pixmq`), relay ID (default: host name),

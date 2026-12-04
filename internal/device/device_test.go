@@ -248,3 +248,25 @@ func TestCommandRetriedOnce(t *testing.T) {
 		t.Errorf("brightness %d", got)
 	}
 }
+
+func TestRelayOffline(t *testing.T) {
+	bus, disp := setup(t)
+	d := bus.Device(testID)
+	b := bus.t.(*mqtttest.Broker)
+	disp.Connect()
+	waitFor(t, "connected", d.Connected)
+
+	// the relay died: its last will, the display status stays "connected"
+	b.Publish("pixmq/relay/test/status", true, []byte(`{"v":1,"online":false}`))
+	waitFor(t, "disconnected", func() bool { return !d.Connected() })
+	disp.RepublishStatus()
+	time.Sleep(20 * time.Millisecond)
+	if d.Connected() {
+		t.Error("a status of an offline relay counts")
+	}
+
+	// back: it republishes the status of the display it still holds
+	b.Publish("pixmq/relay/test/status", true, []byte(`{"v":1,"online":true}`))
+	disp.RepublishStatus()
+	waitFor(t, "connected again", d.Connected)
+}

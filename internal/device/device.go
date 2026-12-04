@@ -85,11 +85,12 @@ type Bus struct {
 
 	mu      sync.Mutex
 	devices map[string]*Device
+	offline map[string]bool // relays whose status says offline
 }
 
 // NewBus creates the device layer. prefix is the topic prefix, e.g. "pixmq".
 func NewBus(t Transport, prefix string, log *slog.Logger) *Bus {
-	return &Bus{t: t, prefix: prefix, log: log, devices: map[string]*Device{}}
+	return &Bus{t: t, prefix: prefix, log: log, devices: map[string]*Device{}, offline: map[string]bool{}}
 }
 
 // OnConnection registers a function that is called when a display connects
@@ -125,7 +126,54 @@ func (b *Bus) Start() error {
 			return fmt.Errorf("subscribe %s: %w", name, err)
 		}
 	}
+	if err := b.t.Subscribe(b.prefix+"/relay/+/status", b.handleRelayStatus); err != nil {
+		return fmt.Errorf("subscribe relay status: %w", err)
+	}
 	return nil
+}
+
+// handleRelayStatus notices relays that went offline without telling about
+// their displays (their last will): the displays they held count as
+// disconnected until a relay reports them again.
+func (b *Bus) handleRelayStatus(topic string, payload []byte) {
+	parts := strings.Split(strings.TrimPrefix(topic, b.prefix+"/"), "/")
+	if len(parts) != 3 {
+		return
+	}
+	var s struct {
+		Online bool `json:"online"`
+	}
+	if len(payload) > 0 && json.Unmarshal(payload, &s) != nil {
+		return
+	}
+	b.mu.Lock()
+	b.offline[parts[1]] = !s.Online
+	devices := make([]*Device, 0, len(b.devices))
+	for _, d := range b.devices {
+		devices = append(devices, d)
+	}
+	b.mu.Unlock()
+	if s.Online {
+		return // the relay republishes the status of its displays
+	}
+	for _, d := range devices {
+		d.mu.Lock()
+		st := d.status
+		held := d.up && st.Relay == parts[1]
+		d.mu.Unlock()
+		if held {
+			b.log.Info("relay offline, display counts as disconnected", "device", d.ID, "relay", parts[1])
+			st.Connected = false
+			payload, _ := json.Marshal(st)
+			b.handleStatus(d, payload)
+		}
+	}
+}
+
+func (b *Bus) relayOffline(relay string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.offline[relay]
 }
 
 // topicDevice returns the device ID of <prefix>/device/<id>/<name>.
@@ -176,6 +224,10 @@ func (b *Bus) handleStatus(d *Device, payload []byte) {
 			b.log.Warn("invalid device status", "device", d.ID, "err", err)
 			return
 		}
+	}
+
+	if s.Connected && b.relayOffline(s.Relay) {
+		s.Connected = false // left over from a relay that is gone
 	}
 
 	d.mu.Lock()

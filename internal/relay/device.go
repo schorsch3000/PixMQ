@@ -72,6 +72,8 @@ type device struct {
 
 	failures    int
 	nextAttempt time.Time
+	freeSince   time.Time // first scan that found it free, zero while held
+	deferred    bool      // waiting for a stronger relay, logged
 }
 
 // conn is an open connection to a display.
@@ -140,7 +142,7 @@ func (r *Relay) scanInterval() time.Duration {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, d := range r.devices {
-		if d.mac != "" && d.enabled && d.conn == nil {
+		if h := r.peers.holder(d.id); d.mac != "" && d.enabled && d.conn == nil && (h == "" || h == r.cfg.ID) {
 			return min(r.cfg.ScanInterval, lostScanInterval)
 		}
 	}
@@ -166,16 +168,28 @@ func (r *Relay) adapterIdle() bool {
 }
 
 // dueForConnect returns the enabled, disconnected displays whose backoff has
-// passed and that were seen by a recent scan.
+// passed and that were seen by a recent scan, unless another relay holds
+// them or may take them with a better signal (see peers).
 func (r *Relay) dueForConnect() []*device {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var due []*device
 	for _, d := range r.devices {
-		if d.mac != "" && d.enabled && d.conn == nil && time.Now().After(d.nextAttempt) &&
-			time.Since(d.seenAt) < freshScan+r.cfg.ScanDuration {
-			due = append(due, d)
+		if !d.enabled || d.conn != nil || d.seenAt.IsZero() || !time.Now().After(d.nextAttempt) ||
+			time.Since(d.seenAt) >= freshScan+r.cfg.ScanDuration {
+			continue
 		}
+		if h := r.peers.holder(d.id); h != "" && h != r.cfg.ID {
+			continue
+		}
+		if s := r.peers.stronger(d.id, r.cfg.ID, int16(math.Round(d.rssiAvg))); s != "" && time.Since(d.freeSince) < preferWait {
+			if !d.deferred {
+				d.deferred = true
+				r.log.Info("leaving the display to a stronger relay", "device", d.id, "relay", s, "rssi", int(math.Round(d.rssiAvg)), "for", preferWait)
+			}
+			continue
+		}
+		due = append(due, d)
 	}
 	return due
 }
@@ -214,15 +228,18 @@ func (r *Relay) seen(res bluetooth.ScanResult) {
 	if d.conn != nil {
 		return // BlueZ reports connected displays from its cache, RSSI 0
 	}
-	if d.mac == "" {
-		d.mac, d.addr = mac, res.Address
+	if d.seenAt.IsZero() {
 		if !d.configured {
 			d.enabled = true
 		}
 		r.log.Info("discovered display", "device", id, "name", res.LocalName(), "rssi", res.RSSI)
 	}
+	d.mac, d.addr = mac, res.Address
 	d.name = res.LocalName()
 	d.seenAt = time.Now()
+	if d.freeSince.IsZero() {
+		d.freeSince = d.seenAt
+	}
 	if mfr := res.ManufacturerData(); len(mfr) > 0 {
 		d.mfr = map[string]string{}
 		for _, m := range mfr {
@@ -293,6 +310,7 @@ func (r *Relay) connect(d *device) {
 	}
 	d.conn = c
 	d.failures = 0
+	d.freeSince, d.deferred = time.Time{}, false
 	d.since = time.Now()
 	d.lastActivity = time.Now()
 	r.log.Info("connected", "device", id, "took", time.Since(start).Round(time.Millisecond), "packet_size", c.packetSize)

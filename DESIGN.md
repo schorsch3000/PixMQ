@@ -2,7 +2,7 @@
 
 Status (2026-12-01): relay and Juggler implemented and tested on hardware:
 stored and live scenes, groups with synchronised start, interactive mode,
-commands, Home Assistant discovery. Not yet: multi-relay arbitration. Usage: [README.md](README.md).
+commands, Home Assistant discovery, several relays. Usage: [README.md](README.md).
 Hardware facts this design builds on are in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 PixMQ controls iDotMatrix BLE pixel displays (16x16, 32x32, 64x64) over MQTT.
@@ -130,8 +130,8 @@ tells the Juggler the display may have rebooted.
 
 **`pixmq/device/<device_id>/seen/<relay_id>`** — retained. What this relay
 last saw of the display while scanning. Rate limited (on a change of more
-than 5 dB, at most once a minute otherwise). Basis for multi-relay
-arbitration.
+than 5 dB, at most once a minute otherwise). Other relays use it to leave
+a free display to the one with the best signal.
 
 ```json
 {"v":1,"rssi":-58,"at":"2026-11-30T18:55:12Z"}
@@ -174,11 +174,12 @@ display's acknowledgement on `rx` where the protocol needs one.
 - **Opt-out:** the relay reads `pixmq/config/device/+` and leaves displays
   with `"enabled": false` alone (disconnects them if connected).
 - **Errors:** a `tx` for a display that is not connected is answered with an
-  error result and dropped, never queued. The Juggler decides what to retry.
+  error result and dropped, never queued, unless another relay holds the
+  display (then that one answers). The Juggler decides what to retry.
 - **Local config** (flags or environment): broker URL, credentials, relay
   ID (default: hostname), adapter, topic prefix.
-- **Ownership (v1):** a relay owns every display it sees. Multiple relays in
-  range of the same display are out of scope for v1, see arbitration below.
+- **Ownership:** a relay connects every free display it sees; with several
+  relays in range of one display, see "Several relays" below.
 
 ## Juggler
 
@@ -367,21 +368,37 @@ Every operation has an optional `alpha` for the whole operation.
 The Juggler estimates the upload time (~0.9 s per 4 KB) and can warn about
 operations that would freeze the screen for long.
 
-## Multi-relay arbitration (later)
+## Several relays
 
-Goal: the relay with the best signal owns a display, without flapping, and
-without a central coordinator: every relay applies the same rule to the
-`seen` topics.
+Several relays may be in range of the same display. There is no
+coordinator; every relay follows the others' topics (`relay/+/status`,
+`device/+/status`, `device/+/seen/+`, `device/+/info`) and applies the same
+rules (`internal/relay/peers.go`):
 
-- Initial: after a scan window, the strongest RSSI claims the display (ties:
-  lowest relay ID).
-- Reassign only when the owner goes offline (LWT), a relay joins or leaves,
-  or the owner's RSSI stays below a threshold for a hold time while another
-  relay saw the display a margin better.
-- Catch: a connected display is not seen by scans, so other relays cannot
-  measure it. A reassignment needs the owner to release the display, all
-  relays to rescan, and the initial rule to run again. Every release shows
-  the connection animation, so reassignments must be rare.
+- **A connected display stops advertising** (docs/HARDWARE.md), so only one
+  relay can hold it and the others cannot even see it. The holder is the
+  relay its status names, as long as that relay is online.
+- Only the holder answers `tx` and publishes the display's status. Another
+  relay never overwrites it, also not after a broker reconnect. A status
+  that names this relay from before its restart is corrected to
+  `connected: false`.
+- Displays known from `info` count as known to every relay: while nobody
+  holds one, every relay looks for it every 30 s, so a display moves to
+  another relay within about half a minute when its relay stops.
+- **A free display goes to the best signal:** a relay that sees it waits up
+  to 90 s while another online relay saw it at least 6 dB stronger
+  (`seen`), to give that one the chance; then it connects anyway. Otherwise
+  the first relay that sees it connects.
+- Held displays are never moved to a relay with a better signal: the other
+  relays cannot measure it while it is connected, and every move shows the
+  connection animation.
+- **A relay that dies** leaves `connected: true` in the status of its
+  displays; its last will (`online: false`) tells the others and the
+  Juggler that the displays are free.
+
+Not measured yet: the group trigger across relays. The Juggler sends the
+triggers to all members at once; if LAN latency is not good enough, a
+scheduled send time on the relays (NTP) is the fallback.
 
 ## Open questions
 

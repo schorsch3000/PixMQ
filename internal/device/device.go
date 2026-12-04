@@ -157,6 +157,9 @@ func (b *Bus) handleRelayStatus(topic string, payload []byte) {
 		delete(b.offline, parts[1])
 	} else {
 		s.ID, s.Updated = parts[1], time.Now()
+		if old := b.relays[parts[1]]; s.Version == "" { // e.g. the last will of an older relay
+			s.Version, s.Adapter = old.Version, old.Adapter
+		}
 		b.relays[parts[1]] = s
 	}
 	devices := make([]*Device, 0, len(b.devices))

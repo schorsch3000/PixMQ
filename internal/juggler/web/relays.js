@@ -19,8 +19,8 @@ function relayCard(r, reload) {
   const free = r.sees.filter((s) => !s.held_by);
   const elsewhere = r.sees.filter((s) => s.held_by && s.held_by !== r.id);
   return h('article.card.relay-card',
-    h('div.card-head', h('h3', icon('relay'), r.id), state),
-    h('p.muted.small', [r.version && `version ${r.version}`, r.adapter && `adapter ${r.adapter}`].filter(Boolean).join(' · ') || ' '),
+    h('div.card-head', h('h3', icon('relay'), r.id, h('span.version-tag', { title: 'relay version' }, r.version || 'version unknown')), state),
+    h('p.muted.small', r.adapter ? `adapter ${r.adapter}` : '\u00a0'),
     h('h4', `Connected displays (${r.displays.length})`),
     r.displays.length
       ? h('ul.relay-list', r.displays.map((d) => h('li',

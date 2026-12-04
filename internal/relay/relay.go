@@ -103,7 +103,7 @@ func (r *Relay) Run(stop <-chan struct{}) error {
 	}
 	r.mu.Unlock()
 	time.Sleep(500 * time.Millisecond) // let the disconnects and status messages go out
-	r.publish(r.topic("relay", r.cfg.ID, "status"), true, statusOffline())
+	r.publish(r.topic("relay", r.cfg.ID, "status"), true, r.statusOffline())
 	time.Sleep(500 * time.Millisecond)
 	return nil
 }
@@ -120,7 +120,7 @@ func (r *Relay) mqttOptions() *mqtt.ClientOptions {
 		SetMaxReconnectInterval(30 * time.Second).
 		SetOrderMatters(true)
 
-	will, _ := json.Marshal(statusOffline())
+	will, _ := json.Marshal(r.statusOffline())
 	opts.SetWill(r.topic("relay", r.cfg.ID, "status"), string(will), qos, true)
 
 	opts.SetOnConnectHandler(func(c mqtt.Client) {
@@ -178,7 +178,13 @@ type relayStatus struct {
 	Adapter string `json:"adapter,omitempty"`
 }
 
-func statusOffline() relayStatus { return relayStatus{V: 1} }
+// statusOffline still names the version and adapter, so that offline
+// relays can be told apart.
+func (r *Relay) statusOffline() relayStatus {
+	s := r.statusOnline()
+	s.Online = false
+	return s
+}
 
 func (r *Relay) statusOnline() relayStatus {
 	s := relayStatus{V: 1, Online: true, Version: r.cfg.Version}

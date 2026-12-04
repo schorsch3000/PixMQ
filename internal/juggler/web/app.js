@@ -31,9 +31,8 @@ function layout() {
   document.body.append(
     h('div.app',
       h('header.top',
-        h('a.brand', { href: '#/screens' }, h('span.logo', { 'aria-hidden': 'true' }), 'PixMQ'),
-        nav,
-        version),
+        h('a.brand', { href: '#/screens' }, h('span.logo', { 'aria-hidden': 'true' }), 'PixMQ', version),
+        nav),
       main));
 }
 

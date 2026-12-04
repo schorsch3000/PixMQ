@@ -109,7 +109,7 @@ pixmq/variable/<name>/set                   -               users -> Juggler
 ### Topics
 
 **`pixmq/relay/<relay_id>/status`** — retained. Published on connect; the
-last will publishes `{"v":1,"online":false}`.
+last will (and a clean stop) publishes the same with `"online": false`.
 
 ```json
 {"v":1,"online":true,"version":"0.1.0","adapter":"B8:27:EB:1C:68:1E"}

@@ -2,6 +2,7 @@
 #
 #   make              all programs for this machine
 #   make test
+#   make cross        check that everything builds for all release platforms
 #   make release      release packages for all platforms in release/ (VERSION=v1.2.3)
 #
 # Release packages, one per program and platform:
@@ -18,7 +19,7 @@ LDFLAGS  = -s -w -X main.version=$(VERSION)
 JUGGLER_PLATFORMS = linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 windows/amd64 windows/arm64 darwin/amd64 darwin/arm64
 RELAY_PLATFORMS   = linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 windows/amd64 windows/arm64
 
-.PHONY: all test release clean
+.PHONY: all test cross release clean
 
 all:
 	CGO_ENABLED=0 go build -ldflags '$(LDFLAGS)' -o build/ $(addprefix ./cmd/,$(PROGRAMS)) $(addprefix ./tools/,$(TOOLS))
@@ -26,6 +27,20 @@ all:
 test:
 	go vet ./...
 	go test ./...
+
+# build <program> <platforms>: compile only
+define build
+	@for p in $(2); do \
+		os=$${p%%/*}; rest=$${p#*/}; arch=$${rest%%/*}; arm=; \
+		case $$rest in arm/*) arm=$${rest#arm/};; esac; \
+		echo "$(1) $$p"; \
+		GOOS=$$os GOARCH=$$arch GOARM=$$arm CGO_ENABLED=0 go build -o /dev/null ./cmd/$(1) || exit 1; \
+	done
+endef
+
+cross:
+	$(call build,pixmq-juggler,$(JUGGLER_PLATFORMS))
+	$(call build,pixmq-relay,$(RELAY_PLATFORMS))
 
 # package <program> <platforms> <extra files for Linux>
 define package

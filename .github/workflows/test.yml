@@ -14,4 +14,4 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make test
-      - run: make arm64 armv6
+      - run: make cross

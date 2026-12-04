@@ -98,6 +98,7 @@ func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members [
 	item = item.WithEffect(rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())))
 	start := time.Now()
 	var end time.Time
+	var duration time.Duration    // the item's, set by its first rendering
 	shown := map[*member]uint32{} // CRC of what this item put on the display
 	warned := false
 	renderAt := start // the time the content is rendered for
@@ -122,7 +123,7 @@ func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members [
 				var d time.Duration
 				media, d, err = scene.RenderEntry(ctx, prev, item, m.target, j.fetch, now)
 				if err == nil && end.IsZero() {
-					end = start.Add(d)
+					end, duration = start.Add(d), d
 				}
 			} else {
 				media, err = scene.Render(ctx, item, m.target, j.fetch, now)
@@ -166,6 +167,15 @@ func (j *Juggler) playLive(ctx context.Context, prev, item scene.Item, members [
 		}
 		if end.IsZero() {
 			end = start.Add(scene.DefaultImageDuration) // no display to render for
+		} else if duration > 0 {
+			// the item's time runs from when the displays have it: a large
+			// animation takes many seconds to upload, and the display
+			// stands still meanwhile; without this it would hardly play
+			// before the next upload freezes it again
+			if after := time.Now().Add(duration); after.After(end) {
+				end = after
+			}
+			duration = 0
 		}
 
 		next := renderAt.Truncate(time.Second).Add(time.Second)

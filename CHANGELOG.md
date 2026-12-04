@@ -22,6 +22,9 @@
 - **What a display is doing**: the Displays page shows uploads with
   progress and time left, commands, content being prepared, calibration,
   waiting operations, the last upload and the last error.
+- Live playback: an item's time starts when its upload is finished. Large
+  animations took longer to upload than they were shown, so the next
+  upload froze the display before they could play.
 - `-file-root` / `PIXMQ_FILE_ROOT`: the directory `file://` URLs are read below.
 - `-web-dir` / `PIXMQ_WEB_DIR` serves the interface from a directory, for
   working on it without rebuilding.

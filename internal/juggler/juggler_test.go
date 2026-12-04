@@ -663,3 +663,40 @@ func TestStillsDoNotBlockBigGIF(t *testing.T) {
 		t.Errorf("the still is stored as type %d, want a GIF", slots[0].Type)
 	}
 }
+
+// A live item gets its whole time on the display: a slow upload does not
+// eat into it (an animation would hardly play before the next upload
+// freezes the display again).
+func TestLiveItemTimeStartsAfterUpload(t *testing.T) {
+	e := start(t)
+	d := e.displays[d1]
+	d.OnMessage(func(msg []byte) bool {
+		if len(msg) > 1000 {
+			time.Sleep(60 * time.Millisecond) // a slow display: about 0.6 s for big.gif
+		}
+		return false
+	})
+	e.config("config/scene/slow", `{"v":1,"items":[
+		{"type":"animation","url":"big.gif","duration":"1s"},
+		{"type":"image","url":"red.png","duration":"1s"}]}`)
+	e.config("config/screen/"+d1, `{"v":1,"mode":"scene","scene":"slow"}`)
+
+	var gif, still mqtttest.Upload
+	e.waitFor("the animation and then the still", func() bool {
+		gif, still = mqtttest.Upload{}, mqtttest.Upload{}
+		for _, u := range d.Uploads() {
+			if u.Index != idm.IndexShowNow {
+				continue
+			}
+			if u.Type == idm.TypeGIF && len(u.Data) > 10000 {
+				gif, still = u, mqtttest.Upload{}
+			} else if !gif.At.IsZero() && still.At.IsZero() {
+				still = u
+			}
+		}
+		return !still.At.IsZero()
+	})
+	if shown := still.At.Sub(gif.At); shown < 950*time.Millisecond {
+		t.Errorf("the animation was on the display for %v, want its whole second", shown)
+	}
+}

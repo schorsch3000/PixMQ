@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
 	"image/color"
-	"image/png"
+	_ "image/gif"
+	_ "image/png"
 	"io"
 	"log/slog"
 	"os"
@@ -189,7 +191,7 @@ func (e *env) result(contains string) bool {
 
 func colorOf(t *testing.T, u mqtttest.Upload, x, y int) color.RGBA {
 	t.Helper()
-	img, err := png.Decode(bytes.NewReader(u.Data))
+	img, _, err := image.Decode(bytes.NewReader(u.Data)) // PNG (show now) or GIF (slots)
 	if err != nil {
 		t.Fatalf("slot %d: %v", u.Index, err)
 	}
@@ -648,4 +650,16 @@ func TestRebootDuringUpload(t *testing.T) {
 		s := e.state(d1)
 		return s["playback"] == "stored" && s["error"] == nil
 	})
+}
+
+func TestStillsDoNotBlockBigGIF(t *testing.T) {
+	e := start(t)
+	e.config("config/scene/mixed", `{"v":1,"items":[
+		{"type":"image","url":"red.png","duration":"5s"},
+		{"type":"animation","url":"big.gif","duration":"10s"}]}`)
+	e.config("config/screen/"+d1, `{"v":1,"mode":"scene","scene":"mixed"}`)
+	slots := e.stored(d1, 5, 10)
+	if slots[0].Type != idm.TypeGIF {
+		t.Errorf("the still is stored as type %d, want a GIF", slots[0].Type)
+	}
 }

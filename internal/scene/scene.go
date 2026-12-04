@@ -418,5 +418,12 @@ func compileItem(ctx context.Context, prev, item Item, t Target, fetch Fetch) (S
 		return StoredItem{}, fmt.Errorf("%w: duration %v is not a multiple of %v", ErrNotStorable, duration, TimeStep)
 	}
 	u, err := EncodeLimited(media, t)
+	if err == nil && u.Type == idm.TypeImage {
+		// Stills are stored as GIFs with one frame: while a still image is
+		// in a slot, the displays reject GIFs over about 16 KB for other
+		// slots (firmware 4.15, see docs/HARDWARE.md).
+		u.Data, err = render.EncodeGIF(media)
+		u.Type = idm.TypeGIF
+	}
 	return StoredItem{Type: u.Type, Data: u.Data, Seconds: uint16(duration.Seconds())}, err
 }

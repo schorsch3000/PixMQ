@@ -240,6 +240,13 @@ func (d *Display) handle(msg []byte) {
 		}
 		d.partial = append(d.partial, msg[16:]...)
 		total := int(binary.LittleEndian.Uint32(msg[5:]))
+		if d.stillBlocksGIF(msg[2], msg[15]) && len(d.partial) > 16<<10 {
+			// like firmware 4.15: a still image in a slot makes the display
+			// reject GIFs over about 16 KB for the other slots
+			d.partial = nil
+			d.rx(5, 0, msg[2], 0, 0)
+			return
+		}
 		if len(d.partial) < total {
 			d.rx(5, 0, msg[2], 0, 1)
 			return
@@ -272,6 +279,18 @@ func (d *Display) handle(msg []byte) {
 		}
 		d.rx(5, 0, msg[2], msg[3], 1)
 	}
+}
+
+func (d *Display) stillBlocksGIF(kind, index byte) bool {
+	if kind != idm.TypeGIF || index >= idm.Slots {
+		return false
+	}
+	for i, s := range d.slots {
+		if i != index && i < idm.Slots && s.Type == idm.TypeImage {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Display) result(ok bool, errText string) {

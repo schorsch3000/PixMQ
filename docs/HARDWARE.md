@@ -110,21 +110,30 @@ size can be detected, no manual config needed.
   together. Filmed at 240 fps they were still within half a frame (~2 ms)
   after 4 minutes.
 
-## Rejected uploads
+## Still images in slots block large GIFs
 
-On 2026-12-04, `IDM-D2206F` (on a power bank) answered every upload larger
-than about 16 KB with "not ready" (`05 00 01 00 00`) at chunk 4 to 6, for
-about 6 minutes: GIFs of 18 to 93 KB, into slots and with "show now", also
-after deleting all slots. Smaller uploads worked, and once in between a
-93 KB GIF went through. Afterwards everything worked again (two 80 and
-70 KB GIFs in a row). During that time `IDM-622BF5` took 93 KB into a slot
-without trouble, and both had firmware 4.15. The display also lost its
-connection once (no human involved, as far as known). Cause unknown;
-suspects: its power supply (flash writes draw peak current, this display
-rebooted before on a weak USB hub) or a state after a reboot.
+**While the slot cycle runs and one of its slots holds a still image (type
+2, PNG), the display rejects GIF uploads over about 16 KB** with "not ready"
+(`05 00 01 00 00`) at chunk 4 to 6, into any slot and also with "show now".
+Measured on 2026-12-04, both displays, firmware 4.15, 80 and 93 KB GIFs:
 
-Large uploads into slots work in principle: 93 KB (23 chunks) into slot 1,
-4.1 KB/s, like "show now".
+| Slots before the upload | 80 KB GIF into slot 1 |
+|---|---|
+| empty | ok |
+| a GIF in slot 0 (also a small one) | ok |
+| a still image in slot 0, cycle running (immediately or 12 s later) | rejected at chunk 5 or 6 |
+| a still image in slot 0, cycle stopped by a "show now" | ok |
+| the GIF stored first, the still image afterwards | ok |
+| the same still as a GIF with one frame in slot 0 | ok |
+
+GIFs up to about 16 KB (4 chunks) are not affected, nor are large uploads
+while no still image is in the cycle (93 KB into slot 1: 4.1 KB/s, like
+"show now"). The Juggler therefore stores stills as GIFs with one frame;
+"show now" keeps PNG.
+
+This first looked like an unreliable display: the order of the tests (a
+"show now" stops the cycle, storing a slot starts it) made the rejections
+come and go.
 
 The Juggler retries a failed scene after 30 s, 1 min, 2 min, ... up to
 10 min, because every attempt freezes the display.

@@ -24,6 +24,7 @@ func fetch(_ context.Context, url string) ([]byte, error) {
 	return nil, fmt.Errorf("not found: %s", url)
 }
 
+// Stills are stored as GIFs with one frame (see compileItem).
 func TestCompileStored(t *testing.T) {
 	s, err := Parse([]byte(`{"v":1,"name":"Test","items":[
 		{"type":"image","url":"still.png","duration":"30s"},
@@ -40,7 +41,7 @@ func TestCompileStored(t *testing.T) {
 	want := []struct {
 		kind    byte
 		seconds uint16
-	}{{idm.TypeImage, 30}, {idm.TypeImage, 10}, {idm.TypeGIF, 5}, {idm.TypeGIF, 5}}
+	}{{idm.TypeGIF, 30}, {idm.TypeGIF, 10}, {idm.TypeGIF, 5}, {idm.TypeGIF, 5}}
 	for i, w := range want {
 		got := stored.Items[i]
 		if got.Type != w.kind || got.Seconds != w.seconds || len(got.Data) == 0 {

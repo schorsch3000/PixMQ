@@ -10,6 +10,7 @@ import (
 	"syscall"
 	_ "time/tzdata" // time zones for clocks on systems without zoneinfo (TZ variable)
 
+	"github.com/schorsch3000/PixMQ/internal/broker"
 	"github.com/schorsch3000/PixMQ/internal/juggler"
 )
 
@@ -17,7 +18,7 @@ var version = "0.1.0-dev"
 
 func main() {
 	cfg := juggler.Config{Version: version}
-	flag.StringVar(&cfg.Broker, "broker", env("PIXMQ_BROKER", "tcp://localhost:1883"), "MQTT broker URL")
+	flag.StringVar(&cfg.Broker, "broker", env("PIXMQ_BROKER", "tcp://localhost:1883"), "MQTT broker: host, host:port or URL (tcp://, ssl://, ws://, wss://)")
 	flag.StringVar(&cfg.Username, "username", env("PIXMQ_USERNAME", ""), "MQTT user name")
 	flag.StringVar(&cfg.Password, "password", env("PIXMQ_PASSWORD", ""), "MQTT password")
 	flag.StringVar(&cfg.Prefix, "prefix", env("PIXMQ_PREFIX", "pixmq"), "topic prefix")
@@ -34,6 +35,12 @@ func main() {
 		level = slog.LevelDebug
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+
+	var err error
+	if cfg.Broker, err = broker.URL(cfg.Broker); err != nil {
+		log.Error("invalid broker", "err", err)
+		os.Exit(2)
+	}
 
 	stop := make(chan struct{})
 	signals := make(chan os.Signal, 1)

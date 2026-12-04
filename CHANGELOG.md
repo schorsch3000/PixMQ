@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `-broker` / `PIXMQ_BROKER` accept a bare host or `host:port` (port 1883
+  by default). An address the MQTT library cannot use is an error at start;
+  before, the programs retried it forever without a word.
+
 ## v0.2.0 — 2026-12-02
 
 - **HTTP API** in the Juggler (`-http`, on port 8080 in the Docker image):

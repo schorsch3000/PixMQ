@@ -1,0 +1,327 @@
+// Shared helpers of the web interface: elements, the API client, dialogs.
+
+// h creates an element: h('div.card', {onclick}, child, ...). Attributes
+// starting with "on" become listeners, "class" and "style" work as in HTML,
+// other keys set properties (value, checked, ...) or attributes.
+export function h(tag, attrs, ...children) {
+  const [name, ...classes] = tag.split('.');
+  const el = document.createElement(name || 'div');
+  if (classes.length) el.className = classes.join(' ');
+  if (attrs != null && (typeof attrs !== 'object' || attrs instanceof Node || Array.isArray(attrs))) {
+    children.unshift(attrs);
+    attrs = null;
+  }
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className += (el.className ? ' ' : '') + v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k === 'dataset') Object.assign(el.dataset, v);
+    else if (k in el && typeof v !== 'string') el[k] = v;
+    else if (k === 'value' || k === 'checked') el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  append(el, children);
+  return el;
+}
+
+function append(el, children) {
+  for (const c of children.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+}
+
+// mount replaces the children of el.
+export function mount(el, ...children) {
+  el.replaceChildren();
+  append(el, children);
+  return el;
+}
+
+export function icon(name) {
+  const span = h('span.icon', { 'aria-hidden': 'true' });
+  span.innerHTML = ICONS[name] || '';
+  return span;
+}
+
+const svg = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICONS = {
+  screen: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h2v2H7zM11 7h2v2h-2zM15 7h2v2h-2zM7 11h2v2H7zM15 11h2v2h-2zM7 15h2v2H7zM11 15h2v2h-2zM15 15h2v2h-2z"/>'),
+  scene: svg('<path d="M4 6h16M4 12h16M4 18h10"/><path d="m17 16 3 2-3 2z"/>'),
+  group: svg('<rect x="2" y="6" width="9" height="9" rx="1"/><rect x="13" y="6" width="9" height="9" rx="1"/><path d="M6 19h12"/>'),
+  device: svg('<path d="M12 3v4M8 5l2 2M16 5l-2 2"/><rect x="5" y="9" width="14" height="12" rx="2"/>'),
+  image: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>'),
+  power: svg('<path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/>'),
+  sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  trash: svg('<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/>'),
+  up: svg('<path d="m18 15-6-6-6 6"/>'),
+  down: svg('<path d="m6 9 6 6 6-6"/>'),
+  copy: svg('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>'),
+  edit: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),
+  back: svg('<path d="m15 18-6-6 6-6"/>'),
+  code: svg('<path d="m16 18 6-6-6-6M8 6l-6 6 6 6"/>'),
+  upload: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>'),
+  play: svg('<path d="m6 4 14 8-14 8z"/>'),
+  brush: svg('<path d="M9.06 11.9 18 3l3 3-8.94 8.94"/><path d="M7 14c-2 0-3 1.5-3 3s-1 2-2 2c2 2 5 2 7 0 1.5-1.5 1-5-2-5z"/>'),
+  eraser: svg('<path d="m7 21-4-4 10-10 8 8-6 6z"/><path d="M22 21H7"/>'),
+  fill: svg('<path d="m19 11-8-8-8.5 8.5a2.1 2.1 0 0 0 0 3l5 5a2.1 2.1 0 0 0 3 0z"/><path d="M20 16s2 2.2 2 3.5a2 2 0 0 1-4 0c0-1.3 2-3.5 2-3.5z"/>'),
+  pick: svg('<path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3z"/>'),
+  text: svg('<path d="M4 7V4h16v3M9 20h6M12 4v16"/>'),
+  layers: svg('<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>'),
+  send: svg('<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>'),
+  key: svg('<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>'),
+  refresh: svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'),
+  x: svg('<path d="M18 6 6 18M6 6l12 12"/>'),
+};
+
+// --- API ---
+
+const TOKEN_KEY = 'pixmq-token';
+
+function token() {
+  try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
+}
+
+export function setToken(t) {
+  try { t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY); } catch {}
+}
+
+export class APIError extends Error {
+  constructor(status, message, body) {
+    super(message);
+    this.status = status;
+    this.body = body;
+  }
+}
+
+let loginPending = null;
+
+// api calls /api/v1<path>. body may be an object (JSON), a string or a
+// Blob/File. It returns the parsed JSON, the text, or for images a Blob.
+export async function api(method, path, body, { type, raw } = {}) {
+  const headers = {};
+  if (token()) headers.Authorization = 'Bearer ' + token();
+  let payload = body;
+  if (body !== undefined && !(body instanceof Blob) && typeof body !== 'string') {
+    payload = JSON.stringify(body);
+    headers['Content-Type'] = 'application/json';
+  } else if (body instanceof Blob) {
+    headers['Content-Type'] = type || body.type || 'application/octet-stream';
+  } else if (type) {
+    headers['Content-Type'] = type;
+  }
+  const res = await fetch('/api/v1' + path, { method, headers, body: payload });
+  if (res.status === 401) {
+    await login();
+    return api(method, path, body, { type, raw });
+  }
+  const ct = res.headers.get('Content-Type') || '';
+  if (!res.ok) {
+    let msg = res.statusText;
+    let data = null;
+    if (ct.includes('json')) {
+      data = await res.json().catch(() => null);
+      if (data && data.error) msg = data.error;
+    } else {
+      msg = (await res.text()) || msg;
+    }
+    throw new APIError(res.status, msg, data);
+  }
+  if (raw) return res;
+  if (res.status === 204) return null;
+  if (ct.startsWith('image/')) return res.blob();
+  if (ct.includes('json')) return res.json();
+  return res.text();
+}
+
+// login asks for the API token until a request with it works.
+function login() {
+  if (loginPending) return loginPending;
+  loginPending = new Promise((resolve) => {
+    const input = h('input', { type: 'password', placeholder: 'Token', autocomplete: 'current-password' });
+    const err = h('p.error');
+    const submit = async (e) => {
+      e.preventDefault();
+      setToken(input.value.trim());
+      const res = await fetch('/api/v1/info', { headers: { Authorization: 'Bearer ' + token() } });
+      if (res.status === 401) {
+        err.textContent = 'Wrong token.';
+        input.select();
+        return;
+      }
+      dialog.close();
+      dialog.remove();
+      loginPending = null;
+      resolve();
+    };
+    const dialog = h('dialog.login',
+      h('form', { onsubmit: submit },
+        h('h2', icon('key'), 'Sign in'),
+        h('p.muted', 'This Juggler needs its API token (-http-token / PIXMQ_HTTP_TOKEN).'),
+        input, err,
+        h('div.actions', h('button.primary', { type: 'submit' }, 'Sign in'))));
+    dialog.addEventListener('cancel', (e) => e.preventDefault());
+    document.body.append(dialog);
+    dialog.showModal();
+    input.focus();
+  });
+  return loginPending;
+}
+
+// imageURL loads an image through the API (with the token) and returns an
+// object URL. Assets are immutable and cached; previews are not.
+const assetCache = new Map();
+export async function imageURL(path, { cache = false } = {}) {
+  if (cache && assetCache.has(path)) return assetCache.get(path);
+  const p = api('GET', path).then((blob) => URL.createObjectURL(blob));
+  if (cache) {
+    assetCache.set(path, p);
+    p.catch(() => assetCache.delete(path));
+  }
+  return p;
+}
+
+// img is an <img> that loads path through the API.
+export function img(path, attrs = {}, opts = {}) {
+  const el = h('img', { alt: '', ...attrs });
+  imageURL(path, opts).then((u) => {
+    if (!opts.cache && el.dataset.url) URL.revokeObjectURL(el.dataset.url);
+    el.dataset.url = u;
+    el.src = u;
+  }).catch((e) => {
+    el.replaceWith(h('div.img-error', { title: e.message, class: attrs.class }, '⚠'));
+  });
+  return el;
+}
+
+// assetPath turns an asset:<id> URL into its API path, other URLs into
+// null (they are shown directly if http(s)).
+export function assetPath(url) {
+  const m = /^asset:([0-9a-f]{32})$/.exec(url || '');
+  return m ? '/assets/' + m[1] : null;
+}
+
+// thumb shows any image URL a scene may use.
+export function thumb(url, attrs = {}) {
+  const p = assetPath(url);
+  if (p) return img(p, attrs, { cache: true });
+  if (/^https?:/.test(url || '')) return h('img', { alt: '', src: url, referrerpolicy: 'no-referrer', ...attrs });
+  return h('div.img-placeholder', attrs, icon('image'));
+}
+
+// --- feedback ---
+
+export function toast(message, kind = 'ok') {
+  let box = document.querySelector('.toasts');
+  if (!box) document.body.append(box = h('div.toasts', { role: 'status', 'aria-live': 'polite' }));
+  const t = h('div.toast.' + kind, message);
+  box.append(t);
+  setTimeout(() => t.classList.add('out'), 3500);
+  setTimeout(() => t.remove(), 4000);
+}
+
+// run awaits f and shows a toast on failure (and on success if ok is set).
+export async function run(f, ok) {
+  try {
+    const r = await f();
+    if (ok) toast(ok);
+    return r;
+  } catch (e) {
+    toast(e.message || String(e), 'error');
+    throw e;
+  }
+}
+
+export function confirmDialog(message, { ok = 'Delete', danger = true } = {}) {
+  return new Promise((resolve) => {
+    const done = (v) => { d.close(); d.remove(); resolve(v); };
+    const d = h('dialog',
+      h('form', { method: 'dialog', onsubmit: (e) => { e.preventDefault(); done(true); } },
+        h('p', message),
+        h('div.actions',
+          h('button', { type: 'button', onclick: () => done(false) }, 'Cancel'),
+          h('button' + (danger ? '.danger' : '.primary'), { type: 'submit' }, ok))));
+    d.addEventListener('cancel', () => done(false));
+    document.body.append(d);
+    d.showModal();
+  });
+}
+
+export function promptDialog(title, { value = '', placeholder = '', hint = '', pattern, ok = 'OK' } = {}) {
+  return new Promise((resolve) => {
+    const input = h('input', { value, placeholder, pattern, required: true, spellcheck: false });
+    const done = (v) => { d.close(); d.remove(); resolve(v); };
+    const d = h('dialog',
+      h('form', { onsubmit: (e) => { e.preventDefault(); done(input.value.trim()); } },
+        h('h2', title),
+        hint && h('p.muted', hint),
+        input,
+        h('div.actions',
+          h('button', { type: 'button', onclick: () => done(null) }, 'Cancel'),
+          h('button.primary', { type: 'submit' }, ok))));
+    d.addEventListener('cancel', () => done(null));
+    document.body.append(d);
+    d.showModal();
+    input.select();
+  });
+}
+
+// modal shows content in a dialog; close() ends it.
+export function modal(build, { wide = false } = {}) {
+  const d = h('dialog' + (wide ? '.wide' : ''));
+  const close = () => { d.close(); d.remove(); };
+  d.addEventListener('close', () => d.remove());
+  mount(d, build(close));
+  document.body.append(d);
+  d.showModal();
+  return close;
+}
+
+// --- small things ---
+
+export const ID_PATTERN = '[A-Za-z0-9_\\-]+';
+export const validID = (s) => new RegExp('^' + ID_PATTERN + '$').test(s);
+
+export function debounce(f, ms) {
+  let t;
+  return (...args) => { clearTimeout(t); t = setTimeout(() => f(...args), ms); };
+}
+
+export function ago(time) {
+  const s = (Date.now() - new Date(time)) / 1000;
+  if (!isFinite(s) || s < 0) return '';
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+  return Math.floor(s / 86400) + ' d ago';
+}
+
+export function kb(bytes) {
+  return bytes < 1024 ? bytes + ' B' : bytes < 1048576 ? (bytes / 1024).toFixed(0) + ' KB' : (bytes / 1048576).toFixed(1) + ' MB';
+}
+
+// field is a labelled form control.
+export function field(label, control, hint) {
+  return h('label.field', h('span.label', label), control, hint && h('span.hint', hint));
+}
+
+export function select(options, value, attrs = {}) {
+  return h('select', attrs, options.map((o) => {
+    const [v, text] = Array.isArray(o) ? o : [o, o];
+    return h('option', { value: v, selected: v === value }, text);
+  }));
+}
+
+export function toggle(checked, onchange, label) {
+  return h('label.toggle',
+    h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onchange(e.target.checked) }),
+    h('span.track', h('span.knob')),
+    label && h('span', label));
+}
+
+// pixels is an upscaled, crisp image of a display picture.
+export function pixels(attrs = {}) {
+  return h('img.pixels', { alt: '', ...attrs });
+}

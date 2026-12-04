@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,8 +64,17 @@ func (j *Juggler) httpHandler() http.Handler {
 	mux.HandleFunc("POST /api/v1/assets", j.httpAssetPut)
 	mux.HandleFunc("GET /api/v1/assets/{id}", j.httpAssetGet)
 	mux.HandleFunc("DELETE /api/v1/assets/{id}", j.httpAssetDelete)
+	mux.HandleFunc("GET /api/v1/screens/{id}/preview", j.httpScreenPreview)
+	mux.HandleFunc("POST /api/v1/preview", j.httpPreview)
+	mux.HandleFunc("GET /api/v1/info", j.httpInfo)
+	mux.HandleFunc("PUT /api/v1/assets/{id}/name", j.httpAssetRename)
 
+	ui := webHandler(j.cfg.WebDir)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/api/") {
+			ui.ServeHTTP(w, r) // the web interface asks for the token itself
+			return
+		}
 		if j.cfg.HTTPToken != "" {
 			want := "Bearer " + j.cfg.HTTPToken
 			if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte(want)) != 1 {
@@ -313,10 +323,11 @@ func (j *Juggler) imageOp(body []byte, r *http.Request) (canvas.Op, error) {
 	if j.uploads == nil {
 		return canvas.Op{}, errors.New("image uploads need a data directory (-data)")
 	}
-	id, err := j.uploads.Put(body)
+	m, err := j.uploads.Put(body, r.URL.Query().Get("name"))
 	if err != nil {
 		return canvas.Op{}, err
 	}
+	id := m.ID
 	q := r.URL.Query()
 	op := canvas.Op{Op: "image", URL: asset.Scheme + ":" + id, Layer: q.Get("layer"), Fit: q.Get("fit"), ID: q.Get("id")}
 	if s := q.Get("rect"); s != "" {
@@ -348,9 +359,12 @@ func (j *Juggler) httpAssetList(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	list := []map[string]string{}
+	used := j.usedAssets()
+	list := []assetView{}
 	for _, id := range ids {
-		list = append(list, map[string]string{"id": id, "url": asset.Scheme + ":" + id})
+		if m, err := j.uploads.Meta(id); err == nil {
+			list = append(list, assetView{Meta: m, URL: asset.Scheme + ":" + id, Used: used[id]})
+		}
 	}
 	httpJSON(w, http.StatusOK, list)
 }
@@ -365,12 +379,70 @@ func (j *Juggler) httpAssetPut(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	id, err := j.uploads.Put(body)
+	m, err := j.uploads.Put(body, r.URL.Query().Get("name"))
 	if err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	httpJSON(w, http.StatusCreated, map[string]string{"id": id, "url": asset.Scheme + ":" + id})
+	httpJSON(w, http.StatusCreated, assetView{Meta: m, URL: asset.Scheme + ":" + m.ID})
+}
+
+// assetView is an asset in the API: its metadata, the URL to use, and
+// whether a config or the layers of a screen use it.
+type assetView struct {
+	asset.Meta
+	URL  string `json:"url"`
+	Used bool   `json:"used"`
+}
+
+var assetRef = regexp.MustCompile(asset.Scheme + `:([0-9a-f]{32})`)
+
+// usedAssets finds the assets the configs and the layers of interactive
+// screens refer to.
+func (j *Juggler) usedAssets() map[string]bool {
+	j.mu.Lock()
+	var docs []byte
+	for _, kind := range j.configDocs {
+		for _, doc := range kind {
+			docs = append(docs, doc...)
+		}
+	}
+	for _, l := range j.layerLogs {
+		b, _ := json.Marshal(l.Ops)
+		docs = append(docs, b...)
+	}
+	for _, ops := range j.drawQueue {
+		b, _ := json.Marshal(ops)
+		docs = append(docs, b...)
+	}
+	j.mu.Unlock()
+	used := map[string]bool{}
+	for _, m := range assetRef.FindAllSubmatch(docs, -1) {
+		used[string(m[1])] = true
+	}
+	return used
+}
+
+// httpAssetRename sets an asset's name (the body, plain text).
+func (j *Juggler) httpAssetRename(w http.ResponseWriter, r *http.Request) {
+	if j.uploads == nil {
+		httpError(w, http.StatusServiceUnavailable, "image uploads need a data directory (-data)")
+		return
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	m, err := j.uploads.Rename(r.PathValue("id"), strings.TrimSpace(string(body)))
+	if errors.Is(err, asset.ErrNotFound) {
+		httpError(w, http.StatusNotFound, err.Error())
+		return
+	} else if err != nil {
+		httpError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	httpJSON(w, http.StatusOK, assetView{Meta: m, URL: asset.Scheme + ":" + m.ID, Used: j.usedAssets()[m.ID]})
 }
 
 func (j *Juggler) httpAssetGet(w http.ResponseWriter, r *http.Request) {

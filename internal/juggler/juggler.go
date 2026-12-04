@@ -23,6 +23,7 @@ import (
 	"github.com/schorsch3000/PixMQ/internal/asset"
 	"github.com/schorsch3000/PixMQ/internal/canvas"
 	"github.com/schorsch3000/PixMQ/internal/device"
+	"github.com/schorsch3000/PixMQ/internal/render"
 	"github.com/schorsch3000/PixMQ/internal/scene"
 )
 
@@ -59,6 +60,7 @@ type Config struct {
 	HTTP      string // listen address of the HTTP API, e.g. ":8080"; empty: no API
 	HTTPToken string // if set, the API requires "Authorization: Bearer <token>"
 	DataDir   string // uploaded images; empty: no uploads
+	WebDir    string // serve the web interface from here; empty: the built-in one
 }
 
 // Juggler is the running Juggler.
@@ -81,7 +83,8 @@ type Juggler struct {
 	players       map[string]*player    // by screen ID
 	slots         map[string]*slotState // by device ID
 	canvases      map[string]*canvas.Canvas
-	drawQueue     map[string][]canvas.Op // by screen ID, not applied yet
+	pictures      map[string]*render.Media // by screen ID: what interactive mode shows
+	drawQueue     map[string][]canvas.Op   // by screen ID, not applied yet
 
 	snapshots   map[string]slotSnapshot // by device ID, saved slot knowledge
 	slotPublish map[string]bool         // by device ID: a publish is pending
@@ -116,6 +119,7 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 		players:       map[string]*player{},
 		slots:         map[string]*slotState{},
 		canvases:      map[string]*canvas.Canvas{},
+		pictures:      map[string]*render.Media{},
 		drawQueue:     map[string][]canvas.Op{},
 		discoveryWake: make(chan struct{}, 1),
 		snapshots:     map[string]slotSnapshot{},

@@ -74,6 +74,27 @@ up as `pixmq/device/idm-xxxxxx/...` (the last 6 hex digits of the address,
 as in the display's name `IDM-XXXXXX`). Use one power supply per display
 that can deliver its peak current: weak supplies make them reboot.
 
+## Web interface
+
+The Juggler's HTTP port (`-http :8080`, on in the Docker image) also serves
+a web interface: open `http://<juggler>:8080/`. It does everything the API
+does:
+
+- **Screens**: a live picture of every display and group, power,
+  brightness, mode and scene; in interactive mode a pixel painter, text and
+  shapes, pictures, the layers and raw draw operations, each with a
+  transition if you like.
+- **Scenes**: an editor for every item type with a live preview of the
+  unsaved scene, and whether it is stored in the displays or played live.
+- **Groups**: members, mirror or tiled, and the tiled layout by dragging
+  the displays into place.
+- **Displays**: status, firmware, name, rotation, colour correction, upload
+  limit, and disabling a display for the official app.
+- **Images**: upload by drag and drop, rename, see what is in use, and
+  delete the drawings no screen needs any more.
+
+With `-http-token` it asks for the token once and keeps it in the browser.
+
 ## Configuration
 
 Retained JSON documents under `pixmq/config/`. Publish them with any MQTT
@@ -266,7 +287,11 @@ the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
 | `POST /api/v1/screens/{id}/cmd/{command}` | a command, the value as body |
 | `POST /api/v1/screens/{id}/draw` | draw operations (JSON), or an image (`Content-Type: image/...`) with the query parameters `layer`, `rect=x,y,w,h`, `fit`, `alpha`; answers with the results |
 | `POST /api/v1/assets` | upload an image (PNG, JPEG, GIF); answers with its `id` and a `url` (`asset:<id>`) to use in scenes and draw operations |
-| `GET /api/v1/assets`, `GET`, `DELETE /api/v1/assets/{id}` | uploaded images |
+| `GET /api/v1/assets`, `GET`, `DELETE /api/v1/assets/{id}` | uploaded images; the list has their name, format, size and whether a config or a screen's layers use them (`used`) |
+| `PUT /api/v1/assets/{id}/name` | rename an image (plain text body); `POST /api/v1/assets?name=…` names it on upload |
+| `GET /api/v1/screens/{id}/preview` | what the screen shows, as a GIF (its scene, or the picture of interactive mode) |
+| `POST /api/v1/preview` | a scene document (body) rendered as a GIF, on the canvas of `?screen=<id>` or `?size=<w>x<h>` (default 32x32); items are cut after 8 s, without colour correction |
+| `GET /api/v1/info` | version, transition effects and what this Juggler allows, for the web interface |
 
 ```sh
 J=http://pi:8080/api/v1

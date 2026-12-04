@@ -15,14 +15,21 @@ func TestStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	png := testpattern.Solid(4, testpattern.Red)
-	id, err := s.Put(png)
+	m, err := s.Put(png, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, _ := s.Put(png); again != id {
-		t.Errorf("the same image got ids %s and %s", id, again)
+	id := m.ID
+	if m.Format != "png" || m.Width != 4 || m.Size != len(png) {
+		t.Errorf("meta %+v", m)
 	}
-	if _, err := s.Put([]byte("not an image")); err == nil {
+	if again, _ := s.Put(png, "red.png"); again.ID != id || again.Name != "red.png" {
+		t.Errorf("the same image again: %+v, want id %s named red.png", again, id)
+	}
+	if m, _ := s.Meta(id); m.Name != "red.png" {
+		t.Errorf("name not kept: %+v", m)
+	}
+	if _, err := s.Put([]byte("not an image"), ""); err == nil {
 		t.Error("stored something that is no image")
 	}
 

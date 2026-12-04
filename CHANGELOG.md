@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **Web interface** at the Juggler's HTTP port: live pictures of all
+  screens and their controls, a pixel painter and every draw operation for
+  interactive mode, a scene editor with a live preview, the tiled layout of
+  groups by dragging, display settings and an image library.
+- HTTP API: previews of screens and of unsaved scenes as GIFs
+  (`/screens/{id}/preview`, `/preview`), `/info`, names and metadata of
+  uploaded images, and which images are in use.
+- `-web-dir` / `PIXMQ_WEB_DIR` serves the interface from a directory, for
+  working on it without rebuilding.
+
 ## v0.4.0 — 2026-12-04
 
 - **Several relays** in range of the same display work together: only the

@@ -2,7 +2,8 @@
 
 Status (2026-12-01): relay and Juggler implemented and tested on hardware:
 stored and live scenes, groups with synchronised start, interactive mode,
-commands, Home Assistant discovery, several relays. Usage: [README.md](README.md).
+commands, Home Assistant discovery, several relays, a web interface
+(static files in `internal/juggler/web`, embedded, using only the HTTP API). Usage: [README.md](README.md).
 Hardware facts this design builds on are in [docs/HARDWARE.md](docs/HARDWARE.md).
 
 PixMQ controls iDotMatrix BLE pixel displays (16x16, 32x32, 64x64) over MQTT.

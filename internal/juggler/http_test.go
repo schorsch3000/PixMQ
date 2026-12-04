@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"image/color"
+	"image/gif"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -160,5 +161,95 @@ func TestHTTPToken(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("with token: %d", resp.StatusCode)
+	}
+}
+
+func TestHTTPPreviewAndUI(t *testing.T) {
+	e := start(t)
+	srv := startHTTP(t, e, "secret")
+	auth := func(method, path, contentType string, body []byte) (int, string, http.Header) {
+		t.Helper()
+		req, _ := http.NewRequest(method, srv.URL+path, bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer secret")
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		out, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(out), resp.Header
+	}
+
+	// the web interface needs no token, the API does
+	if code, body := call(t, srv, "GET", "/", "", nil); code != http.StatusOK || !strings.Contains(body, "app.js") {
+		t.Errorf("web interface: %d", code)
+	}
+	if code, _ := call(t, srv, "GET", "/api/v1/info", "", nil); code != http.StatusUnauthorized {
+		t.Errorf("info without token: %d", code)
+	}
+	if code, body, _ := auth("GET", "/api/v1/info", "", nil); code != http.StatusOK || !strings.Contains(body, `"zigzag-left"`) {
+		t.Errorf("info: %d %s", code, body)
+	}
+
+	// a scene that is not saved yet
+	code, body, hdr := auth("POST", "/api/v1/preview?size=16x8", "application/json",
+		[]byte(`{"v":1,"items":[{"type":"canvas","duration":"5s","layers":[{"op":"fill","color":"red"}]},{"type":"transition","effect":"fade"},{"type":"canvas","layers":[{"op":"fill","color":"blue"}]}]}`))
+	if code != http.StatusOK || hdr.Get("Content-Type") != "image/gif" {
+		t.Fatalf("preview: %d %s", code, body)
+	}
+	g, err := gif.DecodeAll(strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := g.Image[0].Bounds(); b.Dx() != 16 || b.Dy() != 8 || len(g.Image) < 3 {
+		t.Errorf("preview: %v, %d frames", b, len(g.Image))
+	}
+	if r, _, _, _ := g.Image[0].At(1, 1).RGBA(); r>>8 != 255 {
+		t.Error("the first frame is not red: no colour correction in previews")
+	}
+	if code, body, _ := auth("POST", "/api/v1/preview", "", []byte(`{"v":1,"items":[{"type":"image"}]}`)); code != http.StatusUnprocessableEntity || !strings.Contains(body, "item 1") {
+		t.Errorf("broken scene: %d %s", code, body)
+	}
+
+	// what a screen shows
+	auth("PUT", "/api/v1/config/screen/"+d2, "", []byte(`{"v":1,"mode":"interactive"}`))
+	e.waitFor("interactive", func() bool { return e.state(d2)["mode"] == "interactive" })
+	auth("POST", "/api/v1/screens/"+d2+"/draw", "", []byte(`{"op":"fill","color":"#00ff00"}`))
+	e.waitFor("the drawing in the preview", func() bool {
+		code, body, _ := auth("GET", "/api/v1/screens/"+d2+"/preview", "", nil)
+		g, err := gif.DecodeAll(strings.NewReader(body))
+		if code != http.StatusOK || err != nil {
+			return false
+		}
+		_, gr, _, _ := g.Image[0].At(3, 3).RGBA()
+		return gr>>8 == 255
+	})
+	if code, _, _ := auth("GET", "/api/v1/screens/nothing/preview", "", nil); code != http.StatusNotFound {
+		t.Errorf("unknown screen: %d", code)
+	}
+}
+
+func TestHTTPAssetMeta(t *testing.T) {
+	e := start(t)
+	srv := startHTTP(t, e, "")
+	code, body := call(t, srv, "POST", "/api/v1/assets?name=blue.png", "image/png", testpattern.Solid(8, testpattern.Blue))
+	if code != http.StatusCreated || !strings.Contains(body, `"name":"blue.png"`) || !strings.Contains(body, `"width":8`) {
+		t.Fatalf("upload: %d %s", code, body)
+	}
+	var up struct{ ID, URL string }
+	json.Unmarshal([]byte(body), &up)
+	if _, body := call(t, srv, "GET", "/api/v1/assets", "", nil); !strings.Contains(body, `"used":false`) {
+		t.Errorf("unused asset: %s", body)
+	}
+	call(t, srv, "PUT", "/api/v1/config/scene/s", "", []byte(`{"v":1,"items":[{"type":"image","url":"`+up.URL+`"}]}`))
+	e.waitFor("the asset in use", func() bool {
+		_, body := call(t, srv, "GET", "/api/v1/assets", "", nil)
+		return strings.Contains(body, `"used":true`)
+	})
+	if code, body := call(t, srv, "PUT", "/api/v1/assets/"+up.ID+"/name", "text/plain", []byte("sky")); code != http.StatusOK || !strings.Contains(body, `"name":"sky"`) {
+		t.Errorf("rename: %d %s", code, body)
 	}
 }

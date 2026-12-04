@@ -27,6 +27,7 @@ func main() {
 	flag.StringVar(&cfg.HTTP, "http", env("PIXMQ_HTTP", ""), "listen address of the HTTP API, e.g. :8080; empty: no API")
 	flag.StringVar(&cfg.HTTPToken, "http-token", env("PIXMQ_HTTP_TOKEN", ""), "if set, the HTTP API requires \"Authorization: Bearer <token>\"")
 	flag.StringVar(&cfg.DataDir, "data", env("PIXMQ_DATA", ""), "data directory for uploaded images; empty: no uploads")
+	flag.StringVar(&cfg.WebDir, "web-dir", env("PIXMQ_WEB_DIR", ""), "serve the web interface from this directory instead of the built-in one (for development)")
 	debug := flag.Bool("debug", false, "debug logging")
 	flag.Parse()
 

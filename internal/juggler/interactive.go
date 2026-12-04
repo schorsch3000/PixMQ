@@ -188,6 +188,9 @@ func (j *Juggler) applyInteractive(p *player, groupType string, ready []*member,
 	state.Layers = c.Layers()
 
 	composed := c.Compose()
+	j.mu.Lock()
+	j.pictures[p.screen] = composed
+	j.mu.Unlock()
 	var lead *render.Media // the transition, shown before the new picture
 	var leadTime time.Duration
 	if transition != nil {

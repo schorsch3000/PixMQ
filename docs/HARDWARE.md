@@ -41,9 +41,12 @@ official app (same results unless noted).
 - Connect plus service discovery takes 0.4-1.5 s.
 - **Every connect shows a connection animation** on the display and
   interrupts what was shown. Connections must be kept open.
-- While connected, a display is not seen by scans on the same adapter
-  (BlueZ reports its cached entry with RSSI 0). It probably stops
-  advertising; not yet confirmed with a second adapter.
+- **A connected display stops advertising.** Scans on the same adapter do
+  not see it (BlueZ reports its cached entry with RSSI 0), and neither do
+  other adapters: on 2026-12-04 a second relay (laptop, RSSI -37 and -42,
+  closer than the Pi) found neither display while the Pi held both; after
+  the Pi relay stopped, its next scan found and connected both. So only one
+  relay can hold a display, and others cannot see it until it is free.
 - BlueZ allows only one discovery per adapter: a second concurrent scan
   fails with `Operation already in progress`.
 - **Scanning or connecting while an upload runs can break the upload**

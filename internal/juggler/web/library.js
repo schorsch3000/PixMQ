@@ -73,7 +73,7 @@ export function libraryBrowser({ onPick, size = '32x32' } = {}) {
         }
       },
     },
-    h('div.thumb', img(`/library/file/${it.id}?url=${encodeURIComponent(it.url)}`, { class: 'pixelated' }, { cache: true })),
+    h('div.thumb', img(`/library/file/${it.id}?loop&url=${encodeURIComponent(it.url)}`, { class: 'pixelated' }, { cache: true })),
     h('span.name', `#${it.id}`, asset && h('span.badge.ok', 'yours')));
     if (asset) el.classList.add('imported');
     return el;

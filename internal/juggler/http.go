@@ -17,6 +17,7 @@ import (
 	"github.com/schorsch3000/PixMQ/internal/asset"
 	"github.com/schorsch3000/PixMQ/internal/canvas"
 	"github.com/schorsch3000/PixMQ/internal/device"
+	"github.com/schorsch3000/PixMQ/internal/render"
 	"github.com/schorsch3000/PixMQ/internal/scene"
 )
 
@@ -489,7 +490,7 @@ func (j *Juggler) httpAssetGet(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", http.DetectContentType(data))
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable") // content addressed
-	w.Write(data)
+	w.Write(render.LoopForever(data))                                      // browsers play GIFs without a loop count once
 }
 
 func (j *Juggler) httpAssetDelete(w http.ResponseWriter, r *http.Request) {

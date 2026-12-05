@@ -220,7 +220,13 @@ function load(el, path, attrs, opts) {
 // null (they are shown directly if http(s)).
 export function assetPath(url) {
   const m = /^asset:([0-9a-f]{32})$/.exec(url || '');
-  return m ? '/assets/' + m[1] : null;
+  return m ? assetImage(m[1]) : null;
+}
+
+// assetImage is the address of an image for showing it; "?loop" is new
+// since GIFs loop forever (browsers kept the old answers cached).
+export function assetImage(id) {
+  return '/assets/' + id + '?loop';
 }
 
 // thumb shows any image URL a scene may use.

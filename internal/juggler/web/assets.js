@@ -1,7 +1,7 @@
 // Images: uploads in the Juggler's data directory, used as asset:<id> in
 // scenes and draw operations.
 
-import { h, icon, mount, api, run, toast, img, kb, ago, confirmDialog, promptDialog, modal } from './lib.js';
+import { h, icon, mount, api, run, toast, img, kb, ago, confirmDialog, promptDialog, modal, assetImage } from './lib.js';
 import { store, subscribe, loadAssets } from './store.js';
 import { libraryBrowser, downloadPanel, isLibrary, libraryLabel } from './library.js';
 
@@ -39,11 +39,11 @@ function assetCard(a, { onPick } = {}) {
   const meta = `${(a.format || '?').toUpperCase()} · ${a.width}×${a.height} · ${kb(a.size)}`;
   if (onPick) {
     return h('button.asset-card.pick', { type: 'button', onclick: () => onPick(a.url), title: label },
-      h('div.thumb', img('/assets/' + a.id, { loading: 'lazy' }, { cache: true })),
+      h('div.thumb', img(assetImage(a.id), { loading: 'lazy' }, { cache: true })),
       h('span.name', label));
   }
   return h('article.asset-card',
-    h('div.thumb', img('/assets/' + a.id, { loading: 'lazy' }, { cache: true })),
+    h('div.thumb', img(assetImage(a.id), { loading: 'lazy' }, { cache: true })),
     h('div.asset-info',
       h('span.name', { title: label }, label),
       h('span.muted', meta),

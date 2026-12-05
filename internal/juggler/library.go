@@ -17,6 +17,7 @@ import (
 
 	"github.com/schorsch3000/PixMQ/internal/asset"
 	"github.com/schorsch3000/PixMQ/internal/cloud"
+	"github.com/schorsch3000/PixMQ/internal/render"
 )
 
 // The library of the official app (internal/cloud), browsable in the web
@@ -248,7 +249,7 @@ func (j *Juggler) httpLibraryFile(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", http.DetectContentType(data))
 	w.Header().Set("Cache-Control", "public, max-age=86400")
-	w.Write(data)
+	w.Write(render.LoopForever(data)) // browsers play GIFs without a loop count once
 }
 
 type libraryImport struct {

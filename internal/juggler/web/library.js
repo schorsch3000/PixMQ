@@ -2,7 +2,7 @@
 // single pictures into the image library, or download all of it.
 
 import { h, icon, mount, api, run, toast, img, select } from './lib.js';
-import { loadAssets } from './store.js';
+import { loadAssets, store } from './store.js';
 
 let info = null; // categories and types, from the Juggler
 
@@ -158,16 +158,24 @@ export function libraryParts(name) {
 // libraryFilter is the type and category choice for the library pictures
 // you have; onChange(test) gets a function that tells whether an asset
 // matches.
-export function libraryFilter(onChange) {
+export function libraryFilter(onChange, defaultSize = '32x32') {
   let type = '';
   let category = '';
+  let size = '';
   const bar = h('div.row.wrap.library-filter');
   const test = (a) => {
     const p = libraryParts(a.name);
-    return !!p && (!type || p.type === type) && (!category || p.category === category);
+    return !!p && (!type || p.type === type) && (!category || p.category === category) && (!size || p.size === size);
   };
   const render = () => {
+    // the sizes you have; with several, one at a time
+    const sizes = [...new Set(store.assets.map((a) => libraryParts(a.name)?.size).filter(Boolean))]
+      .sort((a, b) => parseInt(a) - parseInt(b));
+    if (sizes.length > 1 && !sizes.includes(size)) size = sizes.includes(defaultSize) ? defaultSize : sizes[0];
+    if (sizes.length <= 1) size = '';
     mount(bar,
+      sizes.length > 1 && h('div.segmented.small', sizes.map((k) =>
+        h('button', { type: 'button', class: k === size ? 'on' : '', 'aria-pressed': String(k === size), onclick: () => { size = k; render(); onChange(test); } }, k.replace('x', ' × ')))),
       h('div.segmented.small', [['', 'All'], ...TYPES].map(([k, label]) =>
         h('button', { type: 'button', class: k === type ? 'on' : '', 'aria-pressed': String(k === type), onclick: () => { type = k; render(); onChange(test); } }, label))),
       h('div.chips', [['', 'All categories'], ...CATEGORIES].map(([k, label]) =>

@@ -3,7 +3,7 @@
 
 import { h, icon, mount, api, run, toast, img, kb, ago, confirmDialog, promptDialog, modal, assetImage } from './lib.js';
 import { store, subscribe, loadAssets } from './store.js';
-import { libraryBrowser, downloadPanel, isLibrary, libraryLabel, libraryFilter } from './library.js';
+import { libraryBrowser, downloadPanel, isLibrary, libraryLabel } from './library.js';
 
 // uploadFiles uploads image files and returns their assets.
 export async function uploadFiles(files) {
@@ -84,7 +84,7 @@ export function assetsPage(root) {
   }, icon('trash'), 'Delete unused drawings');
 
   const panel = downloadPanel();
-  const libFilter = libraryFilter(() => render());
+  let browser = null; // built when the Library tab is first shown
   const render = () => {
     if (!store.info.uploads) {
       mount(root, h('div.page-head', h('h1', 'Images')),
@@ -96,19 +96,20 @@ export function assetsPage(root) {
     mount(filters, [['images', 'Uploads'], ['library', 'Library'], ['drawings', 'Drawings'], ['unused', 'Unused']].map(([k, label]) =>
       h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === filter), class: k === filter ? 'on' : '', onclick: () => { filter = k; render(); } },
         label, h('span.count', counts[k]))));
-    const list = store.assets.filter((a) => (filter === 'images' ? own(a) : filter === 'library' ? libFilter.test(a) : filter === 'drawings' ? isDrawing(a) : !a.used && !isLibrary(a)));
     libraryArea.hidden = filter !== 'library';
-    libFilter.hidden = filter !== 'library' || !counts.library;
-    mount(grid, list.length ? list.map((a) => assetCard(a)) : h('p.muted', filter === 'library' ? (counts.library ? 'None of these.' : 'Nothing from the library yet: download all of it, or find single pictures on the app\'s server below.') : 'Nothing here.'));
+    grid.hidden = filter === 'library';
+    if (filter === 'library') {
+      if (!browser) libraryArea.append(browser = libraryBrowser({ renderLocal: (a) => assetCard(a) }));
+      return;
+    }
+    const list = store.assets.filter((a) => (filter === 'images' ? own(a) : filter === 'drawings' ? isDrawing(a) : !a.used && !isLibrary(a)));
+    mount(grid, list.length ? list.map((a) => assetCard(a)) : h('p.muted', 'Nothing here.'));
   };
-  const browser = h('details.library-browse', { ontoggle: (e) => { if (e.target.open && !e.target.dataset.built) { e.target.dataset.built = '1'; e.target.append(libraryBrowser()); } } },
-    h('summary', 'Find more on the app\'s server'));
-  const libraryArea = h('div.library-area', { hidden: true }, panel, browser);
+  const libraryArea = h('div.library-area', { hidden: true }, panel);
   mount(root,
     h('div.page-head', h('h1', 'Images'), h('div.row', filters, cleanup)),
     dropzone(uploadFiles),
     libraryArea,
-    libFilter,
     grid);
   render();
   loadAssets().catch(() => {});
@@ -132,7 +133,7 @@ export function pickAsset() {
       store.info.uploads
         ? pickerTabs([
           ['Your images', () => [dropzone(async (files) => { const [a] = await uploadFiles(files); if (a) finish(a.url); }, 'Upload a new one'), grid]],
-          ['App library', () => libraryPick(finish)],
+          ['App library', () => libraryBrowser({ onPick: finish })],
         ])
         : h('p.muted', 'Uploads need a data directory (-data). Use an http(s) URL instead.')), { wide: true });
     render();
@@ -155,18 +156,4 @@ function pickerTabs(tabs) {
   mount(bar, tabs.map(([label], i) => h('button', { type: 'button', onclick: () => show(i) }, label)));
   show(0);
   return h('div', bar, panel);
-}
-
-// libraryPick shows the library pictures you have, filtered, and the app's
-// server for the others (only the server while you have none).
-function libraryPick(onPick) {
-  const have = store.assets.filter(isLibrary);
-  if (!have.length) return libraryBrowser({ onPick });
-  const grid = h('div.asset-grid.small');
-  const show = (test) => mount(grid, store.assets.filter(test).map((a) => assetCard(a, { onPick })));
-  const filter = libraryFilter(show);
-  show(filter.test);
-  const more = h('details.library-browse', { ontoggle: (e) => { if (e.target.open && !e.target.dataset.built) { e.target.dataset.built = '1'; e.target.append(libraryBrowser({ onPick })); } } },
-    h('summary', 'Find more on the app\'s server'));
-  return h('div.library', filter, grid, more);
 }

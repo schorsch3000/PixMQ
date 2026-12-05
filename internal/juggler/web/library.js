@@ -1,7 +1,7 @@
 // The picture library of the official iDotMatrix app: browse it, take
 // single pictures into the image library, or download all of it.
 
-import { h, icon, mount, api, run, toast, img, select } from './lib.js';
+import { h, icon, mount, api, run, toast, img, select, assetImage } from './lib.js';
 import { loadAssets, store } from './store.js';
 
 let info = null; // categories and types, from the Juggler
@@ -24,33 +24,44 @@ export function libraryLabel(name) {
 
 export const isLibrary = (a) => /^library\//.test(a.name || '');
 
-// libraryBrowser shows the library; onPick(url) gets the asset URL of a
-// chosen picture (imported first). Without onPick a click imports only.
-export function libraryBrowser({ onPick, size = '32x32' } = {}) {
+// libraryBrowser shows the library by type, category and size. The
+// pictures you have come from your images; the app's server is asked only
+// for what you do not have (all of it while you have none of that
+// choice). onPick(url) gets the asset URL of a chosen picture (taken into
+// your images first); without it, renderLocal(asset) draws your pictures
+// (e.g. with their actions) and a click on the server's only takes them.
+export function libraryBrowser({ onPick, renderLocal } = {}) {
   let type = 'animation';
   let category = 'everyday';
+  let size = '32x32';
+  const have = [...new Set(store.assets.map((a) => libraryParts(a.name)?.size).filter(Boolean))];
+  if (have.length && !have.includes(size)) size = have[0];
+
   let page = 0;
   let pages = 1;
   let loading = false;
+  let generation = 0; // a new choice drops answers for the old one
   const grid = h('div.asset-grid.small.library-grid');
-  const more = h('button', { type: 'button', hidden: true, onclick: () => loadMore() }, 'More');
+  const more = h('button', { type: 'button', hidden: true, onclick: () => loadServer() }, 'More from the app\'s server');
   const status = h('p.muted.small');
-  const cats = h('div.chips');
-  const types = h('div.segmented.small');
+  const controls = h('div.library-controls');
 
-  const reset = () => {
-    page = 0;
-    pages = 1;
-    grid.replaceChildren();
-    renderControls();
-    loadMore();
-  };
-  const renderControls = () => {
-    mount(types, TYPES.map(([k, label]) => h('button', { type: 'button', class: k === type ? 'on' : '', 'aria-pressed': String(k === type), onclick: () => { type = k; reset(); } }, label)));
-    mount(cats, (info?.categories || []).map((c) => h('button.chip', { type: 'button', class: c.id === category ? 'on' : '', onclick: () => { category = c.id; reset(); } }, c.name)));
-  };
+  const local = () => store.assets
+    .filter((a) => { const p = libraryParts(a.name); return p && p.type === type && p.category === category && p.size === size; })
+    .sort((a, b) => libraryParts(a.name).id - libraryParts(b.name).id);
+  const localIDs = new Set();
 
-  const card = (it) => {
+  const renderControls = () => mount(controls,
+    h('div.row.wrap',
+      h('div.segmented.small', TYPES.map(([k, label]) => h('button', { type: 'button', class: k === type ? 'on' : '', 'aria-pressed': String(k === type), onclick: () => { type = k; reset(); } }, label))),
+      select(SIZES, size, { 'aria-label': 'Size', onchange: (e) => { size = e.target.value; reset(); } })),
+    h('div.chips', CATEGORIES.map(([k, label]) => h('button.chip', { type: 'button', class: k === category ? 'on' : '', onclick: () => { category = k; reset(); } }, label))));
+
+  const pickCard = (a) => h('button.asset-card.pick.imported', { type: 'button', title: libraryLabel(a.name), onclick: () => onPick?.(a.url) },
+    h('div.thumb', img(assetImage(a.id), { loading: 'lazy' }, { cache: true })),
+    h('span.name', '#' + libraryParts(a.name).id));
+
+  const serverCard = (it) => {
     let asset = it.asset;
     const el = h('button.asset-card.pick', {
       type: 'button',
@@ -59,7 +70,8 @@ export function libraryBrowser({ onPick, size = '32x32' } = {}) {
         el.disabled = true;
         try {
           if (!asset) {
-            const a = await api('POST', '/library/import', { id: it.id, url: it.url, type, category, width: it.width, height: it.height });
+            const [w, hh] = size.split('x').map(Number);
+            const a = await api('POST', '/library/import', { id: it.id, url: it.url, type, category, width: it.width || w, height: it.height || hh });
             asset = a.id;
             el.classList.add('imported');
             loadAssets().catch(() => {});
@@ -73,35 +85,68 @@ export function libraryBrowser({ onPick, size = '32x32' } = {}) {
         }
       },
     },
-    h('div.thumb', img(`/library/file/${it.id}?loop&url=${encodeURIComponent(it.url)}`, { class: 'pixelated' }, { cache: true })),
-    h('span.name', `#${it.id}`, asset && h('span.badge.ok', 'yours')));
+    h('div.thumb', img(`/library/file/${it.id}?loop&url=${encodeURIComponent(it.url)}`, {}, { cache: true })),
+    h('span.name', `#${it.id}`));
     if (asset) el.classList.add('imported');
     return el;
   };
 
-  const loadMore = async () => {
-    if (loading || page >= pages) return;
-    loading = true;
-    more.hidden = true;
-    status.textContent = page === 0 ? 'Asking the library… (its server is slow, the first answer can take half a minute)' : 'Loading…';
-    try {
-      const r = await api('GET', `/library/${type}/${category}?page=${page + 1}&size=${size}`);
-      page = r.page || page + 1;
-      pages = r.pages || 1;
-      for (const it of r.items) grid.append(card(it));
-      status.textContent = `${r.total} ${type === 'animation' ? 'animations' : 'images'} for ${r.width} × ${r.height}`;
-      if (!r.items.length && page === 1) status.textContent = 'Nothing in this category for this size.';
-    } catch (e) {
-      status.textContent = '';
-      toast(e.message, 'error');
-    } finally {
-      loading = false;
-      more.hidden = page >= pages;
+  const reset = () => {
+    generation++;
+    page = 0;
+    pages = 1;
+    loading = false;
+    renderControls();
+    const mine = local();
+    localIDs.clear();
+    mine.forEach((a) => localIDs.add(libraryParts(a.name).id));
+    mount(grid, mine.map((a) => (renderLocal ? renderLocal(a) : pickCard(a))));
+    if (mine.length) {
+      status.textContent = `${mine.length} in your images`;
+      more.hidden = false;
+    } else {
+      loadServer();
     }
   };
 
-  const el = h('div.library', h('div.row.wrap', types, cats), status, grid, h('div.row', more));
-  (info ? Promise.resolve(info) : libraryInfo()).then(() => { renderControls(); loadMore(); }).catch((e) => toast(e.message, 'error'));
+  // loadServer adds the next page of the server, without the pictures
+  // you have
+  const loadServer = async () => {
+    if (loading || page >= pages) return;
+    loading = true;
+    more.hidden = true;
+    const gen = generation;
+    const had = localIDs.size;
+    status.textContent = 'Asking the app\'s server…';
+    try {
+      const r = await api('GET', `/library/${type}/${category}?page=${page + 1}&size=${size}`);
+      if (gen !== generation) return;
+      page = r.page || page + 1;
+      pages = r.pages || 1;
+      let added = 0;
+      for (const it of r.items) {
+        if (localIDs.has(it.id)) continue;
+        grid.append(serverCard(it));
+        added++;
+      }
+      const shown = grid.children.length;
+      status.textContent = had
+        ? `${had} in your images · the server has ${r.total}` + (page >= pages && shown === had ? ', you have all of them' : '')
+        : `${r.total} on the app's server`;
+      if (!r.total) status.textContent = 'Nothing in this category for this size.';
+      if (!added && page < pages) { loading = false; return loadServer(); }
+    } catch (e) {
+      if (gen === generation) { status.textContent = ''; toast(e.message, 'error'); }
+    } finally {
+      if (gen === generation) {
+        loading = false;
+        more.hidden = page >= pages;
+      }
+    }
+  };
+
+  const el = h('div.library', controls, status, grid, h('div.row', more));
+  reset();
   return el;
 }
 
@@ -153,35 +198,4 @@ const CATEGORIES = [['everyday', 'Everyday'], ['festival', 'Festival'], ['expres
 export function libraryParts(name) {
   const m = /^library\/(\w+)\/(\w+)\/(\d+x\d+)\/(\d+)$/.exec(name || '');
   return m ? { type: m[1], category: m[2], size: m[3], id: +m[4] } : null;
-}
-
-// libraryFilter is the type and category choice for the library pictures
-// you have; onChange(test) gets a function that tells whether an asset
-// matches.
-export function libraryFilter(onChange, defaultSize = '32x32') {
-  let type = '';
-  let category = '';
-  let size = '';
-  const bar = h('div.row.wrap.library-filter');
-  const test = (a) => {
-    const p = libraryParts(a.name);
-    return !!p && (!type || p.type === type) && (!category || p.category === category) && (!size || p.size === size);
-  };
-  const render = () => {
-    // the sizes you have; with several, one at a time
-    const sizes = [...new Set(store.assets.map((a) => libraryParts(a.name)?.size).filter(Boolean))]
-      .sort((a, b) => parseInt(a) - parseInt(b));
-    if (sizes.length > 1 && !sizes.includes(size)) size = sizes.includes(defaultSize) ? defaultSize : sizes[0];
-    if (sizes.length <= 1) size = '';
-    mount(bar,
-      sizes.length > 1 && h('div.segmented.small', sizes.map((k) =>
-        h('button', { type: 'button', class: k === size ? 'on' : '', 'aria-pressed': String(k === size), onclick: () => { size = k; render(); onChange(test); } }, k.replace('x', ' × ')))),
-      h('div.segmented.small', [['', 'All'], ...TYPES].map(([k, label]) =>
-        h('button', { type: 'button', class: k === type ? 'on' : '', 'aria-pressed': String(k === type), onclick: () => { type = k; render(); onChange(test); } }, label))),
-      h('div.chips', [['', 'All categories'], ...CATEGORIES].map(([k, label]) =>
-        h('button.chip', { type: 'button', class: k === category ? 'on' : '', onclick: () => { category = k; render(); onChange(test); } }, label))));
-  };
-  render();
-  bar.test = test;
-  return bar;
 }

@@ -500,3 +500,5 @@ ul.plain { margin: 0; padding-left: 1.1rem; }
 .library-browse summary { cursor: pointer; font-weight: 600; padding: 0.3rem 0; }
 .library-browse[open] summary { margin-bottom: 0.6rem; }
 .id-tag { font-family: var(--mono); font-size: 0.72rem; font-weight: 500; color: var(--muted); margin-left: 0.4rem; }
+.library-area .library-grid { max-height: none; }
+.library-controls { display: flex; flex-direction: column; gap: 0.5rem; }

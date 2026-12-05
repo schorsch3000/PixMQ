@@ -91,11 +91,11 @@ export function assetsPage(root) {
       return;
     }
     const own = (a) => !isDrawing(a) && !isLibrary(a);
-    const counts = { images: store.assets.filter(own).length, library: store.assets.filter(isLibrary).length, drawings: store.assets.filter(isDrawing).length, unused: store.assets.filter((a) => !a.used).length };
+    const counts = { images: store.assets.filter(own).length, library: store.assets.filter(isLibrary).length, drawings: store.assets.filter(isDrawing).length, unused: store.assets.filter((a) => !a.used && !isLibrary(a)).length };
     mount(filters, [['images', 'Uploads'], ['library', 'Library'], ['drawings', 'Drawings'], ['unused', 'Unused']].map(([k, label]) =>
       h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === filter), class: k === filter ? 'on' : '', onclick: () => { filter = k; render(); } },
         label, h('span.count', counts[k]))));
-    const list = store.assets.filter((a) => (filter === 'images' ? own(a) : filter === 'library' ? isLibrary(a) : filter === 'drawings' ? isDrawing(a) : !a.used));
+    const list = store.assets.filter((a) => (filter === 'images' ? own(a) : filter === 'library' ? isLibrary(a) : filter === 'drawings' ? isDrawing(a) : !a.used && !isLibrary(a)));
     libraryArea.hidden = filter !== 'library';
     mount(grid, list.length ? list.map((a) => assetCard(a)) : h('p.muted', filter === 'library' ? 'Nothing taken from the library yet: browse it below or download all of it.' : 'Nothing here.'));
   };

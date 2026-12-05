@@ -145,3 +145,35 @@ export function downloadPanel() {
   box.stop = () => clearTimeout(timer);
   return box;
 }
+
+const CATEGORIES = [['everyday', 'Everyday'], ['festival', 'Festival'], ['expression', 'Expressions'], ['creative', 'Creative'], ['business', 'Business']];
+
+// libraryParts reads type, category, size and number from a library
+// picture's name.
+export function libraryParts(name) {
+  const m = /^library\/(\w+)\/(\w+)\/(\d+x\d+)\/(\d+)$/.exec(name || '');
+  return m ? { type: m[1], category: m[2], size: m[3], id: +m[4] } : null;
+}
+
+// libraryFilter is the type and category choice for the library pictures
+// you have; onChange(test) gets a function that tells whether an asset
+// matches.
+export function libraryFilter(onChange) {
+  let type = '';
+  let category = '';
+  const bar = h('div.row.wrap.library-filter');
+  const test = (a) => {
+    const p = libraryParts(a.name);
+    return !!p && (!type || p.type === type) && (!category || p.category === category);
+  };
+  const render = () => {
+    mount(bar,
+      h('div.segmented.small', [['', 'All'], ...TYPES].map(([k, label]) =>
+        h('button', { type: 'button', class: k === type ? 'on' : '', 'aria-pressed': String(k === type), onclick: () => { type = k; render(); onChange(test); } }, label))),
+      h('div.chips', [['', 'All categories'], ...CATEGORIES].map(([k, label]) =>
+        h('button.chip', { type: 'button', class: k === category ? 'on' : '', onclick: () => { category = k; render(); onChange(test); } }, label))));
+  };
+  render();
+  bar.test = test;
+  return bar;
+}

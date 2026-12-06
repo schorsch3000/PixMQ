@@ -118,6 +118,7 @@ func (r *Relay) manage(stop <-chan struct{}) {
 		case <-stop:
 			return
 		case <-ticker.C:
+		case <-r.wake:
 		}
 		r.checkConnections()
 		if !r.adapterIdle() {
@@ -127,11 +128,11 @@ func (r *Relay) manage(stop <-chan struct{}) {
 			if time.Since(r.lastScanTime()) > freshScan {
 				r.scan() // BlueZ only connects to devices it has seen recently
 			}
-			for _, d := range r.dueForConnect() {
-				r.connect(d)
-			}
 		} else if time.Since(r.lastScanTime()) > r.scanInterval() {
 			r.scan()
+		}
+		for _, d := range r.dueForConnect() {
+			r.connect(d)
 		}
 	}
 }

@@ -362,6 +362,7 @@ the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
 | `GET /api/v1/screens/{id}/preview` | what the screen shows, as a GIF (its scene, or the picture of interactive mode) |
 | `POST /api/v1/preview` | a scene document (body) rendered as a GIF, on the canvas of `?screen=<id>` or `?size=<w>x<h>` (default 32x32); items are cut after 8 s, without colour correction |
 | `GET /api/v1/media?url=…` | size, frame count and loop length (`duration_ms`) of a picture, as the Juggler decodes it |
+| `POST /api/v1/devices/{id}/reconnect` | asks the relays to try a disconnected display now, without their waiting time after failed attempts |
 | `POST /api/v1/devices/{id}/calibrate` | shows the test card (or `url`) with `{"white_balance": [r, g, b], "gamma": 2.2}` on the display; its screen pauses until `DELETE` on the same path, or 5 minutes after the last call |
 | `GET /api/v1/testcard?size=32` | the calibration test card, uncorrected (PNG) |
 | `GET /api/v1/variables`, `GET`, `PUT`, `DELETE /api/v1/variables/{name}` | variables: values, where they came from, bindings and the last bound message; `PUT` sets the value (plain text body), `DELETE` removes it. Bindings are config documents of kind `variable` |

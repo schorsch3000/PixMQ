@@ -86,6 +86,7 @@ pixmq/device/<device_id>/info               retained        relay
 pixmq/device/<device_id>/status             retained        relay
 pixmq/device/<device_id>/seen/<relay_id>    retained        relay
 pixmq/device/<device_id>/tx                 -               Juggler -> relay
+pixmq/device/<device_id>/reconnect          -               Juggler -> relay
 pixmq/device/<device_id>/rx                 -               relay -> Juggler
 pixmq/device/<device_id>/result             -               relay -> Juggler
 
@@ -148,6 +149,10 @@ command or one upload chunk with its header (at most 4112 bytes). The relay
 writes it to `fa02` with response, split into packets of at most 509 bytes
 (less if the MTU is smaller). Messages for one display are written strictly
 in arrival order.
+
+**`pixmq/device/<device_id>/reconnect`** — `{"v":1}`. A relay that may
+connect the display and has not got it forgets its failed attempts and
+scans and connects right away instead of after its waiting time.
 
 **`pixmq/device/<device_id>/rx`** — binary. Every notification of `fa03`,
 unchanged.

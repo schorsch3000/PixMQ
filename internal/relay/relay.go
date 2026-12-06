@@ -54,6 +54,8 @@ type Relay struct {
 	lastScan time.Time
 	peers    peers
 	started  time.Time
+
+	wake chan struct{} // runs the main loop now instead of on its next tick
 }
 
 // New creates a relay. Call Run to start it.
@@ -68,6 +70,7 @@ func New(cfg Config, log *slog.Logger) *Relay {
 		adapter: adapter,
 		devices: map[string]*device{},
 		peers:   newPeers(),
+		wake:    make(chan struct{}, 1),
 	}
 }
 
@@ -127,6 +130,7 @@ func (r *Relay) mqttOptions() *mqtt.ClientOptions {
 		r.log.Info("connected to broker", "broker", r.cfg.Broker)
 		r.publish(r.topic("relay", r.cfg.ID, "status"), true, r.statusOnline())
 		c.Subscribe(r.topic("device", "+", "tx"), qos, r.onTx)
+		c.Subscribe(r.topic("device", "+", "reconnect"), qos, r.onReconnect)
 		c.Subscribe(r.topic("config", "device", "+"), qos, r.onDeviceConfig)
 		r.subscribePeers(c)
 
@@ -226,6 +230,31 @@ func (r *Relay) onTx(_ mqtt.Client, msg mqtt.Message) {
 		default:
 			r.publishResult(id, result{V: 1, Bytes: len(payload), Error: "queue full"})
 		}
+	}
+}
+
+// onReconnect tries a disconnected display again right away: it forgets
+// the failed attempts and scans for it now. It must not block.
+func (r *Relay) onReconnect(_ mqtt.Client, msg mqtt.Message) {
+	id := topicPart(msg.Topic(), r.cfg.Prefix, 1)
+
+	r.mu.Lock()
+	d := r.devices[id]
+	if d == nil || !d.enabled || d.conn != nil {
+		r.mu.Unlock()
+		return
+	}
+	if h := r.peers.holder(id); h != "" && h != r.cfg.ID {
+		r.mu.Unlock()
+		return
+	}
+	d.failures, d.nextAttempt = 0, time.Time{}
+	r.lastScan = time.Time{} // the next round scans first
+	r.mu.Unlock()
+	r.log.Info("reconnect requested", "device", id)
+	select {
+	case r.wake <- struct{}{}:
+	default:
 	}
 }
 

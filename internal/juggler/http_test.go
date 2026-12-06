@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -360,5 +361,24 @@ func TestHTTPRelays(t *testing.T) {
 	}
 	if code, _ := call(t, srv, "DELETE", "/api/v1/relays/nobody", "", nil); code != http.StatusNotFound {
 		t.Errorf("unknown relay: %d", code)
+	}
+}
+
+func TestHTTPReconnect(t *testing.T) {
+	e := start(t)
+	srv := startHTTP(t, e, "")
+	var asked atomic.Int32
+	e.b.Subscribe("pixmq/device/"+d1+"/reconnect", func(string, []byte) { asked.Add(1) })
+	if code, _ := call(t, srv, "POST", "/api/v1/devices/"+d1+"/reconnect", "", nil); code != http.StatusConflict {
+		t.Errorf("reconnect of a connected display: %d", code)
+	}
+	e.displays[d1].Disconnect()
+	e.waitFor("disconnected", func() bool { return !e.j.bus.Device(d1).Connected() })
+	if code, body := call(t, srv, "POST", "/api/v1/devices/"+d1+"/reconnect", "", nil); code != http.StatusAccepted {
+		t.Fatalf("reconnect: %d %s", code, body)
+	}
+	e.waitFor("the request to the relays", func() bool { return asked.Load() == 1 })
+	if code, _ := call(t, srv, "POST", "/api/v1/devices/idm-000000/reconnect", "", nil); code != http.StatusNotFound {
+		t.Errorf("unknown display: %d", code)
 	}
 }

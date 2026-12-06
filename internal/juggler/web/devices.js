@@ -20,6 +20,32 @@ function status(d) {
     : h('span.badge.bad', 'disconnected');
 }
 
+// reconnectButton asks the relays to try a disconnected display now
+// instead of after their waiting time; null for other displays.
+const reconnecting = new Map(); // device ID -> when it was asked
+function reconnectButton(d) {
+  if (!d?.info?.mac || d.status?.connected || store.config.device[d.id]?.enabled === false) {
+    reconnecting.delete(d?.id);
+    return null;
+  }
+  const busy = Date.now() - (reconnecting.get(d.id) || 0) < 30000;
+  return h('button.small', {
+    type: 'button', disabled: busy,
+    title: 'The relays try again right away instead of after their waiting time',
+    onclick: async (e) => {
+      e.currentTarget.disabled = true;
+      reconnecting.set(d.id, Date.now());
+      try {
+        await api('POST', `/devices/${encodeURIComponent(d.id)}/reconnect`);
+        toast('Asked the relays to connect it');
+      } catch (err) {
+        reconnecting.delete(d.id);
+        toast(err.message, 'error');
+      }
+    },
+  }, icon('refresh'), busy ? 'Connecting…' : 'Reconnect now');
+}
+
 export function devicesPage(root) {
   const table = h('div.table-wrap');
   const render = () => {
@@ -30,7 +56,7 @@ export function devicesPage(root) {
         return h('tr',
           h('td', h('a', { href: '#/displays/' + encodeURIComponent(d.id) }, icon('device'), deviceName(d.id))),
           h('td.mono', d.id),
-          h('td', status(d)),
+          h('td', h('span.row', status(d), reconnectButton(d))),
           h('td', activityChip(d)),
           h('td', ad.firmware || '–'),
           h('td', d.size ? `${d.size}×${d.size}` : '–'),
@@ -67,7 +93,7 @@ export function devicePage(root, id) {
     const ad = d ? advertisement(d) : {};
     const group = controllingGroup(id);
     mount(facts,
-      h('dt', 'Status'), h('dd', d ? status(d) : h('span.badge.bad', 'not seen')),
+      h('dt', 'Status'), h('dd', d ? h('span.row', status(d), reconnectButton(d)) : h('span.badge.bad', 'not seen')),
       d?.status?.since && [h('dt', 'Since'), h('dd', new Date(d.status.since).toLocaleString())],
       h('dt', 'Bluetooth name'), h('dd', d?.info?.name || '–'),
       h('dt', 'Address'), h('dd.mono', d?.info?.mac || '–'),

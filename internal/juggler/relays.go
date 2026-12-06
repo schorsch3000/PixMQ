@@ -65,6 +65,27 @@ func (j *Juggler) httpRelayForget(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// httpReconnect asks the relays to try a disconnected display again now,
+// instead of after their waiting time.
+func (j *Juggler) httpReconnect(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	i := slices.IndexFunc(j.bus.Devices(), func(d *device.Device) bool { return d.ID == id && d.Info().MAC != "" })
+	if i < 0 {
+		httpError(w, http.StatusNotFound, "no such display")
+		return
+	}
+	if j.bus.Device(id).Connected() {
+		httpError(w, http.StatusConflict, "the display is connected")
+		return
+	}
+	if err := j.broker.Publish(j.topic("device", id, "reconnect"), false, []byte(`{"v":1}`)); err != nil {
+		httpError(w, http.StatusBadGateway, "broker: "+err.Error())
+		return
+	}
+	j.log.Info("reconnect requested", "device", id)
+	w.WriteHeader(http.StatusAccepted)
+}
+
 func (j *Juggler) httpRelays(w http.ResponseWriter, r *http.Request) {
 	views := map[string]*relayView{}
 	view := func(id string) *relayView {

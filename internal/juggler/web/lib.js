@@ -237,11 +237,59 @@ export function thumb(url, attrs = {}) {
   return h('div.img-placeholder', attrs, icon('image'));
 }
 
+// preview is the small picture next to an image URL field; a click shows
+// it large.
+export function preview(url) {
+  const t = thumb(url, { class: 'mini' });
+  if (!assetPath(url) && !/^https?:/.test(url || '')) return t;
+  return h('button.mini-preview', { type: 'button', title: 'Show large', 'aria-label': 'Show large', onclick: () => showImage(url) }, t);
+}
+
+// showImage shows an image URL large, with the gaps between the LEDs like
+// on a display, and offers it for download.
+export function showImage(url) {
+  const led = pixels();
+  const frame = h('div.preview-frame.big.image-view', led);
+  const title = h('h2', 'Image');
+  const size = h('span.muted');
+  const save = h('a.button', { hidden: true }, icon('download'), 'Download');
+  const close = modal(() => [
+    h('div.dialog-head', title, h('button.icon-only', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('x'))),
+    frame,
+    h('div.actions.spread', size, save)], { wide: true });
+  const image = led.querySelector('img');
+  image.addEventListener('load', () => { size.textContent = `${image.naturalWidth} × ${image.naturalHeight}`; });
+  const p = assetPath(url);
+  if (!p) {
+    image.referrerPolicy = 'no-referrer';
+    led.src = url;
+    // another site's picture: the browser downloads it only from there
+    Object.assign(save, { href: url, target: '_blank', rel: 'noreferrer', download: url.split(/[?#]/)[0].split('/').pop() || 'image' });
+    save.hidden = false;
+    return;
+  }
+  imageURL(p, { cache: true }).then(async (u) => {
+    led.src = u;
+    const id = url.slice('asset:'.length);
+    const { store } = await import('./store.js');
+    const a = store.assets.find((x) => x.id === id);
+    let name = a?.name || id;
+    if (a?.name) title.textContent = a.name;
+    if (a?.format && !/\.(png|jpe?g|gif)$/i.test(name)) name += '.' + (a.format === 'jpeg' ? 'jpg' : a.format);
+    Object.assign(save, { href: u, download: name.replace(/[\/]/g, '_') });
+    save.hidden = false;
+  }).catch((e) => frame.append(h('p.msg.error', e.message)));
+}
+
 // --- feedback ---
 
 export function toast(message, kind = 'ok') {
-  let box = document.querySelector('.toasts');
-  if (!box) document.body.append(box = h('div.toasts', { role: 'status', 'aria-live': 'polite' }));
+  // An open modal dialog sits in the top layer above everything in the
+  // body, so the toasts go into the topmost one.
+  const host = [...document.querySelectorAll('dialog[open]')].pop() || document.body;
+  let box = host.querySelector(':scope > .toasts');
+  if (!box) host.append(box = h('div.toasts', { role: 'status', 'aria-live': 'polite' }));
+  if (kind === 'error') console.error(message);
   const t = h('div.toast.' + kind, message);
   box.append(t);
   setTimeout(() => t.classList.add('out'), 3500);

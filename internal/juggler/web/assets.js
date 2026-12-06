@@ -24,7 +24,7 @@ export async function uploadFiles(files) {
 
 function dropzone(onFiles, text = 'Drop images here or click to choose') {
   const input = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif', multiple: true, hidden: true,
-    onchange: (e) => { onFiles(e.target.files); e.target.value = ''; } });
+    onchange: (e) => { onFiles([...e.target.files]); e.target.value = ''; } });
   const z = h('label.dropzone', input, icon('upload'), h('span', text), h('span.hint', 'PNG, JPEG or GIF, up to 16 MB'));
   for (const ev of ['dragover', 'dragenter']) z.addEventListener(ev, (e) => { e.preventDefault(); z.classList.add('over'); });
   z.addEventListener('dragleave', () => z.classList.remove('over'));
@@ -125,7 +125,7 @@ export function pickAsset() {
     const finish = (v) => { if (!done) { done = true; close(); resolve(v); } };
     const grid = h('div.asset-grid.small');
     const render = () => {
-      const list = store.assets.filter((a) => !isDrawing(a));
+      const list = store.assets.filter((a) => !isDrawing(a) && !isLibrary(a));
       mount(grid, list.length ? list.map((a) => assetCard(a, { onPick: finish })) : h('p.muted', 'No images yet.'));
     };
     const close = modal((closeModal) => h('div.picker',

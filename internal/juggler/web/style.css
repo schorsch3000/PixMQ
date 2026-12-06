@@ -315,10 +315,14 @@ select { cursor: pointer; }
 
 /* scenes */
 .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1.5rem; align-items: start; }
-.editor-side { position: sticky; top: 72px; display: flex; flex-direction: column; gap: 0.6rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; }
+.sticky-head {
+  position: sticky; top: 56px; z-index: 9; background: var(--bg);
+  margin: -0.75rem -0.5rem 0.5rem; padding: 0.75rem 0.5rem; border-bottom: 1px solid var(--line);
+}
+.editor-side { position: sticky; top: calc(56px + var(--head-h, 64px) + 1rem); max-height: calc(100vh - 56px - var(--head-h, 64px) - 5rem); overflow-y: auto; display: flex; flex-direction: column; gap: 0.6rem; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem; }
 @media (max-width: 900px) {
   .editor-layout { grid-template-columns: 1fr; }
-  .editor-side { position: static; order: -1; }
+  .editor-side { position: static; order: -1; max-height: none; }
   .editor-side .preview-frame { max-width: 360px; margin: 0 auto; width: 100%; }
 }
 .editor-main { display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; }
@@ -353,6 +357,10 @@ select { cursor: pointer; }
 .item.off > .item-head .item-toggle, .op.off > .op-head .op-toggle { opacity: 0.45; }
 .item.off > .item-head .item-title strong, .op.off > .op-head .op-toggle strong { text-decoration: line-through; }
 .op .op-form { padding: 0.25rem 0.75rem 0.75rem; border-top: 1px solid var(--line); }
+.mini-preview { padding: 0; border: 0; background: none; flex: none; display: flex; cursor: zoom-in; border-radius: 6px; }
+.mini-preview:hover { outline: 1px solid var(--accent); }
+.preview-frame.image-view { aspect-ratio: auto; width: 100%; height: min(65vh, 620px); margin-top: 0.75rem; }
+.actions.spread { justify-content: space-between; align-items: center; }
 img.mini, .img-placeholder.mini, .img-error.mini {
   width: 40px; height: 40px; object-fit: contain; border-radius: 6px; background: var(--led-bg); flex: none;
   image-rendering: pixelated; display: flex; align-items: center; justify-content: center; color: var(--muted);

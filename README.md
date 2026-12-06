@@ -352,7 +352,10 @@ The Juggler can also be used over HTTP (`-http :8080`, `PIXMQ_HTTP`; on by
 default in the Docker image). It does what the MQTT topics do, and takes
 images as the request body, so you need no web server for your pictures.
 Uploads are kept in the data directory (`-data`, `PIXMQ_DATA`; `/data` in
-the image, `/var/lib/pixmq` with the systemd unit). With `-http-token` /
+the image, `/var/lib/pixmq` with the systemd unit). The Juggler must be able
+to write it and does not start otherwise; the Docker image runs as user
+65534, so a host directory or an older volume mounted at `/data` needs
+`chown -R 65534:65534`. With `-http-token` /
 `PIXMQ_HTTP_TOKEN` every request needs `Authorization: Bearer <token>`.
 
 | Request | |

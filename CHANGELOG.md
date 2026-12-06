@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.6.0 — 2026-12-06
+
+- The Juggler does not start when it cannot write its data directory, and
+  says which directory and which user; uploads failed quietly before.
+- Web interface: messages show above open dialogs (an upload error in the
+  image chooser was hidden behind it) and errors go to the browser console
+  too; "Your images" in the chooser leaves out the app library's pictures;
+  uploading several files at once uploads all of them.
+- Web interface: a click on the small picture next to an image field shows
+  it large, with the gaps between the LEDs, and offers it for download.
+- Scene editor: the head with the save button stays in view like the
+  preview.
+- The Home Assistant app has an icon and a logo.
+
 ## v0.5.0 — 2026-12-06
 
 - **Home Assistant app** for the relay (`homeassistant/pixmq-relay`, the

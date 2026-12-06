@@ -1,7 +1,7 @@
 // Scenes: playlists of pictures, animations, drawn canvases, other scenes
 // and transitions, with a live preview while editing.
 
-import { h, icon, mount, api, run, toast, field, select, debounce, confirmDialog, promptDialog, validID, ID_PATTERN, thumb, pixels, toggle } from './lib.js';
+import { h, icon, mount, api, run, toast, field, select, debounce, confirmDialog, promptDialog, validID, ID_PATTERN, thumb, preview, pixels, toggle } from './lib.js';
 import { store, subscribe, saveConfig, deleteConfig, sceneName, screenName, command, screenIDs, controllingGroup } from './store.js';
 import { pickAsset } from './assets.js';
 import { opForm, opSummary, OP_TYPES } from './ops.js';
@@ -271,7 +271,7 @@ export function scenePage(root, id) {
       h('input', { value: it.duration || '', placeholder: def, list: 'durations', spellcheck: false, oninput: (e) => set('duration', e.target.value.trim()) })),
       'e.g. 10s, 1m30s. Multiples of 5 s can be stored in the display.');
     const urlField = () => h('div.row',
-      thumb(it.url, { class: 'mini' }),
+      preview(it.url),
       h('input', { value: it.url || '', placeholder: 'asset:…, https://… or file:///assets/…', spellcheck: false, onchange: () => it.type === 'animation' && renderItems(), oninput: (e) => set('url', e.target.value.trim()) }),
       h('button', { type: 'button', onclick: async () => { const u = await pickAsset(); if (u) { it.url = u; changed(true); } } }, icon('image'), 'Choose'));
     const fitField = () => field('Fit', select([['', 'contain (whole picture)'], ['cover', 'cover (fill, cropped)'], ['stretch', 'stretch']], it.fit || '', { onchange: (e) => set('fit', e.target.value) }));
@@ -414,11 +414,15 @@ export function scenePage(root, id) {
     },
   });
 
+  // the head with the save button stays in view like the preview; the
+  // preview sits below it
+  const head = h('div.page-head.sticky-head',
+    h('a.back', { href: '#/scenes', 'aria-label': 'All scenes' }, icon('back')),
+    nameInput, h('span.muted.id', id), state,
+    h('div.row.push', showOn, saveBtn));
+  new ResizeObserver(() => root.style.setProperty('--head-h', head.offsetHeight + 'px')).observe(head);
   mount(root,
-    h('div.page-head',
-      h('a.back', { href: '#/scenes', 'aria-label': 'All scenes' }, icon('back')),
-      nameInput, h('span.muted.id', id), state,
-      h('div.row.push', showOn, saveBtn)),
+    head,
     h('div.editor-layout',
       h('div.editor-main',
         h('div.row.between',

@@ -1,7 +1,7 @@
 // The tools of interactive mode: a pixel painter, a builder for every draw
 // operation, pictures, the layers and raw JSON.
 
-import { h, icon, mount, api, run, toast, field, select, toggle, debounce, confirmDialog, thumb, fontOptions } from './lib.js';
+import { h, icon, mount, api, run, toast, field, select, toggle, debounce, confirmDialog, preview, fontOptions } from './lib.js';
 import { store, canvasSize, loadLive, loadAssets } from './store.js';
 import { pickAsset, uploadFiles } from './assets.js';
 
@@ -317,7 +317,7 @@ function opBuilder(screen, withTransition, sent) {
         has('width') && num('width', 'Line width', { min: 1 })),
       has('wh') && s.op !== 'rect' && h('p.hint', 'Width and height 0: placed at x, y. Otherwise inside that rectangle', s.op === 'text' ? ' (centred vertically).' : '.'),
       has('fill') && toggle(s.fill, (v) => { s.fill = v; update(); }, 'Filled'),
-      has('url') && h('div.row', thumb(s.url, { class: 'mini' }),
+      has('url') && h('div.row', preview(s.url),
         h('input', { value: s.url, placeholder: 'asset:… or https://…', spellcheck: false, oninput: (e) => { s.url = e.target.value.trim(); update(); } }),
         h('button', { type: 'button', onclick: async () => { const u = await pickAsset(); if (u) { s.url = u; render(); } } }, icon('image'), 'Choose')),
       has('fit') && field('Fit', select(FITS, s.fit, { onchange: (e) => { s.fit = e.target.value; update(); } })),
@@ -356,7 +356,7 @@ function paintFields(s, render, update) {
       h('button.icon-only', { type: 'button', 'aria-label': 'Add colour', onclick: () => { s.gradient.push('#0000ff'); render(); } }, icon('plus')),
       select(['horizontal', 'vertical', 'diagonal', 'diagonal-up'], s.direction, { 'aria-label': 'Direction', onchange: (e) => { s.direction = e.target.value; update(); } }));
   } else if (s.paintKind === 'pattern') {
-    body = h('div.row', thumb(s.pattern, { class: 'mini' }),
+    body = h('div.row', preview(s.pattern),
       h('input', { value: s.pattern, placeholder: 'asset:… or https://…', spellcheck: false, oninput: (e) => { s.pattern = e.target.value.trim(); update(); } }),
       h('button', { type: 'button', onclick: async () => { const u = await pickAsset(); if (u) { s.pattern = u; render(); } } }, icon('image'), 'Choose'),
       select(FITS, s.patternFit, { 'aria-label': 'Fit', onchange: (e) => { s.patternFit = e.target.value; update(); } }));

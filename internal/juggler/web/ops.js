@@ -1,6 +1,6 @@
 // Editing one draw operation in place: the layers of canvas items.
 
-import { h, icon, mount, field, select, toggle, thumb, fontOptions } from './lib.js';
+import { h, icon, mount, field, select, toggle, preview, fontOptions } from './lib.js';
 import { pickAsset } from './assets.js';
 import { store } from './store.js';
 
@@ -118,7 +118,7 @@ export function opForm(op, onChange, { scene = false } = {}) {
         h('button.icon-only', { type: 'button', 'aria-label': 'Add colour', onclick: () => { op.gradient.push('#00ff00'); onChange(); render(); } }, icon('plus')),
         select(['horizontal', 'vertical', 'diagonal', 'diagonal-up'], op.direction || 'horizontal', { 'aria-label': 'Direction', onchange: (e) => set('direction', e.target.value === 'horizontal' ? undefined : e.target.value) }));
     } else if (kind === 'pattern') {
-      body = h('div.row', thumb(op.pattern, { class: 'mini' }),
+      body = h('div.row', preview(op.pattern),
         h('input', { value: op.pattern || '', placeholder: 'asset:… or https://…', spellcheck: false, oninput: (e) => set('pattern', e.target.value.trim() || '') }),
         h('button', { type: 'button', onclick: async () => { const u = await pickAsset(); if (u) set('pattern', u, true); } }, icon('image')),
         select(FITS, op.fit || 'cover', { 'aria-label': 'Fit', onchange: (e) => set('fit', e.target.value === 'cover' ? undefined : e.target.value) }));
@@ -159,7 +159,7 @@ export function opForm(op, onChange, { scene = false } = {}) {
       t === 'pixel' && [h('div.row.wrap', num('x', 'x'), num('y', 'y')),
         field('Colour', h('input', { type: 'color', value: toHex(op.color || '#ffffff'), oninput: (e) => set('color', e.target.value) }))],
       t === 'image' && [
-        h('div.row', thumb(op.url, { class: 'mini' }),
+        h('div.row', preview(op.url),
           h('input', { value: op.url || '', placeholder: 'asset:… or https://…', spellcheck: false, oninput: (e) => set('url', e.target.value.trim()) }),
           h('button', { type: 'button', onclick: async () => { const u = await pickAsset(); if (u) set('url', u, true); } }, icon('image'), 'Choose')),
         rectFields(true),

@@ -154,6 +154,9 @@ func New(cfg Config, log *slog.Logger) *Juggler {
 // Run connects to the broker and runs until stop is closed.
 func (j *Juggler) Run(stop <-chan struct{}) error {
 	if j.cfg.DataDir != "" {
+		if err := checkDataDir(j.cfg.DataDir); err != nil {
+			return err
+		}
 		store, err := asset.NewStore(filepath.Join(j.cfg.DataDir, "assets"))
 		if err != nil {
 			return fmt.Errorf("data directory: %w", err)

@@ -121,6 +121,13 @@ func TestHTTPAssetsAndDraw(t *testing.T) {
 	if got := colorOf(t, e.stored(d1, 5)[0], 3, 3); got != (color.RGBA{0, 0, 255, 255}) {
 		t.Errorf("uploaded image shows %v, want blue", got)
 	}
+	// the picture with LED gaps, of an asset URL and of a body
+	if code, body := call(t, srv, "GET", "/api/v1/grid?url="+up.URL, "", nil); code != http.StatusOK || !strings.HasPrefix(body, "\x89PNG") {
+		t.Errorf("grid of the asset: %d %.40q", code, body)
+	}
+	if code, body := call(t, srv, "POST", "/api/v1/grid", "image/png", testpattern.Solid(8, testpattern.Blue)); code != http.StatusOK || !strings.HasPrefix(body, "\x89PNG") {
+		t.Errorf("grid of a body: %d %.40q", code, body)
+	}
 	if code, _ := call(t, srv, "POST", "/api/v1/assets", "image/png", []byte("no image")); code != http.StatusBadRequest {
 		t.Errorf("upload of something else: %d", code)
 	}

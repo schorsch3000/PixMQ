@@ -170,6 +170,32 @@ func (j *Juggler) httpPreview(w http.ResponseWriter, r *http.Request) {
 	writeGIF(w, media)
 }
 
+// httpGrid enlarges a picture with gaps between the pixels like the LED
+// panel (render.Grid): the request body, or the picture of ?url=.
+func (j *Juggler) httpGrid(w http.ResponseWriter, r *http.Request) {
+	var data []byte
+	var err error
+	if url := r.URL.Query().Get("url"); url != "" {
+		ctx, cancel := context.WithTimeout(r.Context(), previewTimeout)
+		defer cancel()
+		data, err = j.fetch(ctx, url)
+	} else {
+		data, err = io.ReadAll(io.LimitReader(r.Body, 32<<20))
+	}
+	if err != nil {
+		httpError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	out, typ, err := render.Grid(data)
+	if err != nil {
+		httpError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", typ)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(out)
+}
+
 func blank(w, h int) *render.Media {
 	return &render.Media{Frames: []render.Frame{{Image: image.NewRGBA(image.Rect(0, 0, w, h))}}}
 }

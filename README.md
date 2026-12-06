@@ -375,6 +375,7 @@ to write it and does not start otherwise; the Docker image runs as user
 | `PUT /api/v1/assets/{id}/name` | rename an image (plain text body); `POST /api/v1/assets?name=…` names it on upload |
 | `GET /api/v1/screens/{id}/preview` | what the screen shows, as a GIF (its scene, or the picture of interactive mode) |
 | `POST /api/v1/preview` | a scene document (body) rendered as a GIF, on the canvas of `?screen=<id>` or `?size=<w>x<h>` (default 32x32); items are cut after 8 s, without colour correction |
+| `GET /api/v1/grid?url=<url>`, `POST /api/v1/grid` | a picture (of the URL, or the body) enlarged to about 512 pixels with black gaps between the pixels, like the LED panel; a GIF stays an animated GIF, others become a PNG |
 | `GET /api/v1/media?url=…` | size, frame count and loop length (`duration_ms`) of a picture, as the Juggler decodes it |
 | `POST /api/v1/devices/{id}/reconnect` | asks the relays to try a disconnected display now, without their waiting time after failed attempts |
 | `POST /api/v1/devices/{id}/calibrate` | shows the test card (or `url`) with `{"white_balance": [r, g, b], "gamma": 2.2}` on the display; its screen pauses until `DELETE` on the same path, or 5 minutes after the last call |

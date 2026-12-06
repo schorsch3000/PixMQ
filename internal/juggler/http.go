@@ -76,6 +76,8 @@ func (j *Juggler) httpHandler() http.Handler {
 	mux.HandleFunc("DELETE /api/v1/assets/{id}", j.httpAssetDelete)
 	mux.HandleFunc("GET /api/v1/screens/{id}/preview", j.httpScreenPreview)
 	mux.HandleFunc("POST /api/v1/preview", j.httpPreview)
+	mux.HandleFunc("GET /api/v1/grid", j.httpGrid)
+	mux.HandleFunc("POST /api/v1/grid", j.httpGrid)
 	mux.HandleFunc("GET /api/v1/info", j.httpInfo)
 	mux.HandleFunc("GET /api/v1/media", j.httpMedia)
 	mux.HandleFunc("GET /api/v1/testcard", j.httpTestCard)

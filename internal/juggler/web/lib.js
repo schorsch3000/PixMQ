@@ -245,39 +245,96 @@ export function preview(url) {
   return h('button.mini-preview', { type: 'button', title: 'Show large', 'aria-label': 'Show large', onclick: () => showImage(url) }, t);
 }
 
-// showImage shows an image URL large, with the gaps between the LEDs like
-// on a display, and offers it for download.
+// showImage shows an image URL large (see viewer).
 export function showImage(url) {
-  const led = pixels();
-  const frame = h('div.preview-frame.big.image-view', led);
-  const title = h('h2', 'Image');
-  const size = h('span.muted');
-  const save = h('a.button', { hidden: true }, icon('download'), 'Download');
-  const close = modal(() => [
-    h('div.dialog-head', title, h('button.icon-only', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('x'))),
-    frame,
-    h('div.actions.spread', size, save)], { wide: true });
-  const image = led.querySelector('img');
-  image.addEventListener('load', () => { size.textContent = `${image.naturalWidth} × ${image.naturalHeight}`; });
+  const grid = () => api('GET', '/grid?url=' + encodeURIComponent(url));
   const p = assetPath(url);
   if (!p) {
-    image.referrerPolicy = 'no-referrer';
-    led.src = url;
-    // another site's picture: the browser downloads it only from there
-    Object.assign(save, { href: url, target: '_blank', rel: 'noreferrer', download: url.split(/[?#]/)[0].split('/').pop() || 'image' });
-    save.hidden = false;
-    return;
+    return viewer({ title: 'Image', grid, external: true, load: async () => ({ src: url, name: url.split(/[?#]/)[0].split('/').pop() || 'image' }) });
   }
-  imageURL(p, { cache: true }).then(async (u) => {
-    led.src = u;
-    const id = url.slice('asset:'.length);
-    const { store } = await import('./store.js');
-    const a = store.assets.find((x) => x.id === id);
-    let name = a?.name || id;
-    if (a?.name) title.textContent = a.name;
-    if (a?.format && !/\.(png|jpe?g|gif)$/i.test(name)) name += '.' + (a.format === 'jpeg' ? 'jpg' : a.format);
-    Object.assign(save, { href: u, download: name.replace(/[\/]/g, '_') });
-    save.hidden = false;
+  const id = url.slice('asset:'.length);
+  return viewer({
+    title: 'Image',
+    grid,
+    load: async () => {
+      const src = await imageURL(p, { cache: true });
+      const { store } = await import('./store.js');
+      const a = store.assets.find((x) => x.id === id);
+      let name = a?.name || id;
+      if (a?.format && !/\.(png|jpe?g|gif)$/i.test(name)) name += '.' + (a.format === 'jpeg' ? 'jpg' : a.format);
+      return { src, name, title: a?.name };
+    },
+  });
+}
+
+// showMedia shows a picture the page has as a Blob large, e.g. the
+// preview of a scene.
+export function showMedia(blob, title, name) {
+  return viewer({ title, grid: () => api('POST', '/grid', blob), revoke: true, load: async () => ({ src: URL.createObjectURL(blob), name }) });
+}
+
+// viewer shows a picture large, either pixel by pixel (Original) or with
+// the gaps between the LEDs like on a display (Grid), and downloads it
+// that way: the picture itself, or one enlarged by the Juggler. load()
+// gives { src, name, title }; grid() the enlarged picture as a Blob.
+let viewMode = 'grid';
+function viewer({ title, load, grid, external = false, revoke = false }) {
+  const led = pixels();
+  const frame = h('div.preview-frame.big.image-view', led);
+  const heading = h('h2', title);
+  const size = h('span.muted');
+  let info = null;
+  let gridBlob = null;
+  const modes = h('div.segmented.small', { role: 'radiogroup', 'aria-label': 'Download as' });
+  const setMode = (m) => {
+    viewMode = m;
+    led.classList.toggle('no-grid', m === 'original');
+    mount(modes, [['original', 'Original'], ['grid', 'Grid']].map(([k, label]) =>
+      h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === m), class: k === m ? 'on' : '', onclick: () => setMode(k) }, label)));
+  };
+  setMode(viewMode);
+  const saveAs = (href, name) => {
+    const a = h('a', { href, download: name, hidden: true });
+    document.body.append(a);
+    a.click();
+    a.remove();
+  };
+  const save = h('button', {
+    type: 'button',
+    disabled: true,
+    onclick: async () => {
+      if (viewMode === 'original') {
+        // another site's picture: the browser downloads it only from there
+        if (external) window.open(info.src, '_blank', 'noopener,noreferrer');
+        else saveAs(info.src, info.name);
+        return;
+      }
+      save.disabled = true;
+      try {
+        gridBlob ??= await grid();
+        const u = URL.createObjectURL(gridBlob);
+        saveAs(u, info.name.replace(/\.\w+$/, '') + '-grid.' + (gridBlob.type === 'image/gif' ? 'gif' : 'png'));
+        setTimeout(() => URL.revokeObjectURL(u), 60000);
+      } catch (e) {
+        toast(e.message, 'error');
+      } finally {
+        save.disabled = false;
+      }
+    },
+  }, icon('download'), 'Download');
+  const close = modal(() => [
+    h('div.dialog-head', heading, h('button.icon-only', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('x'))),
+    frame,
+    h('div.actions.spread', size, h('div.row', modes, save))], { wide: true });
+  document.querySelector('dialog:last-of-type')?.addEventListener('close', () => { if (revoke && info) URL.revokeObjectURL(info.src); });
+  const image = led.querySelector('img');
+  image.addEventListener('load', () => { size.textContent = `${image.naturalWidth} × ${image.naturalHeight}`; });
+  if (external) image.referrerPolicy = 'no-referrer';
+  load().then((i) => {
+    info = i;
+    led.src = i.src;
+    if (i.title) heading.textContent = i.title;
+    save.disabled = false;
   }).catch((e) => frame.append(h('p.msg.error', e.message)));
 }
 

@@ -1,7 +1,7 @@
 // Scenes: playlists of pictures, animations, drawn canvases, other scenes
 // and transitions, with a live preview while editing.
 
-import { h, icon, mount, api, run, toast, field, select, debounce, confirmDialog, promptDialog, validID, ID_PATTERN, thumb, preview, pixels, toggle } from './lib.js';
+import { h, icon, mount, api, run, toast, field, select, debounce, confirmDialog, promptDialog, validID, ID_PATTERN, thumb, preview, pixels, toggle, showMedia } from './lib.js';
 import { store, subscribe, saveConfig, deleteConfig, sceneName, screenName, command, screenIDs, controllingGroup } from './store.js';
 import { pickAsset } from './assets.js';
 import { opForm, opSummary, OP_TYPES } from './ops.js';
@@ -35,16 +35,26 @@ function usedBy(sceneID) {
   return Object.entries(store.config.screen).filter(([, c]) => c.mode !== 'interactive' && c.scene === sceneID).map(([id]) => id);
 }
 
-// previewImage renders a scene document through the Juggler.
-function previewImage(doc, screen, cls = '') {
+// previewImage renders a scene document through the Juggler; a click
+// shows it large, to download.
+function previewImage(doc, screen, cls = '', id = '') {
   const el = pixels({ class: cls });
   let url = null;
+  let blob = null;
   const err = h('p.msg.error', { hidden: true });
-  const box = h('div.preview-frame', { class: cls }, el, err);
+  const box = h('div.preview-frame.zoomable', {
+    class: cls,
+    title: 'Show large',
+    onclick: (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (blob) showMedia(blob, sceneName(id) || 'Scene', (id || 'scene') + '.gif');
+    },
+  }, el, err);
   box.load = async (d, s) => {
     try {
       const q = s ? '?screen=' + encodeURIComponent(s) : '';
-      const blob = await api('POST', '/preview' + q, d);
+      blob = await api('POST', '/preview' + q, d);
       if (url) URL.revokeObjectURL(url);
       url = URL.createObjectURL(blob);
       el.src = url;
@@ -71,7 +81,7 @@ export function scenesPage(root) {
     mount(grid, ids.length ? ids.map((id) => {
       const doc = store.config.scene[id];
       const users = usedBy(id);
-      const p = previewImage(doc, users.find((u) => !controllingGroup(u)) || users[0]);
+      const p = previewImage(doc, users.find((u) => !controllingGroup(u)) || users[0], '', id);
       previews.push(p);
       return h('article.card',
         h('a.card-link', { href: '#/scenes/' + encodeURIComponent(id) },
@@ -206,7 +216,7 @@ export function scenePage(root, id) {
   const state = h('span.muted');
   const list = h('ol.items');
   const hint = h('p.msg.info');
-  const pv = previewImage(null, null, 'big');
+  const pv = previewImage(null, null, 'big', id);
   const json = h('textarea.code', { rows: 24, spellcheck: false });
   const body = h('div.scene-items');
 

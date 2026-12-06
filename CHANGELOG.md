@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.6.2 — 2026-12-06
+
+- Web interface: a click on a scene's preview (overview and editor) shows
+  it large with a download, like the pictures of image fields. A toggle
+  chooses Original (the picture pixel for pixel, e.g. the GIF for a
+  display) or Grid (enlarged to about 512 pixels with the gaps between the
+  LEDs), for the view and the download.
+- HTTP API: `/api/v1/grid` enlarges a picture (`?url=` or the body) with
+  the gaps between the LEDs.
+
 ## v0.6.1 — 2026-12-06
 
 - Gradients run at any angle: `"angle": 30` (degrees, 0 left to right, 90

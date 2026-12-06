@@ -138,11 +138,14 @@ func sceneUses(sc *scene.Scene, name string, scenes map[string]*scene.Scene, see
 	}
 	seen = append(seen, sc)
 	for _, it := range sc.Items {
+		if it.Disabled {
+			continue
+		}
 		if it.Type == "scene" && scenes[it.Ref] != nil && sceneUses(scenes[it.Ref], name, scenes, seen) {
 			return true
 		}
 		for _, op := range it.Layers {
-			if scene.UsesVariable(op.Text, name) {
+			if !op.Disabled && scene.UsesVariable(op.Text, name) {
 				return true
 			}
 		}

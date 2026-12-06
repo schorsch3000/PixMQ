@@ -1,7 +1,7 @@
 // Scenes: playlists of pictures, animations, drawn canvases, other scenes
 // and transitions, with a live preview while editing.
 
-import { h, icon, mount, api, run, toast, field, select, debounce, confirmDialog, promptDialog, validID, ID_PATTERN, thumb, pixels } from './lib.js';
+import { h, icon, mount, api, run, toast, field, select, debounce, confirmDialog, promptDialog, validID, ID_PATTERN, thumb, pixels, toggle } from './lib.js';
 import { store, subscribe, saveConfig, deleteConfig, sceneName, screenName, command, screenIDs, controllingGroup } from './store.js';
 import { pickAsset } from './assets.js';
 import { opForm, opSummary, OP_TYPES } from './ops.js';
@@ -117,6 +117,7 @@ function playbackHint(doc) {
   const items = [];
   const walk = (d, path) => {
     for (const it of d?.items || []) {
+      if (it.disabled) continue;
       if (it.type === 'scene') {
         if (!path.includes(it.ref) && store.config.scene[it.ref]) walk(store.config.scene[it.ref], [...path, it.ref]);
       } else if (it.type !== 'transition') items.push(it);
@@ -125,7 +126,7 @@ function playbackHint(doc) {
   walk(doc, []);
   if (items.length > 12) return `Plays live: ${items.length} items, a display stores at most 12.`;
   for (const [i, it] of items.entries()) {
-    if (it.type === 'canvas' && (it.layers || []).some((op) => PLACEHOLDER.test(op.text || ''))) return `Plays live: item ${i + 1} changes over time (clock, countdown or variable).`;
+    if (it.type === 'canvas' && (it.layers || []).some((op) => !op.disabled && PLACEHOLDER.test(op.text || ''))) return `Plays live: item ${i + 1} changes over time (clock, countdown or variable).`;
     if (it.duration) {
       const s = seconds(it.duration);
       if (s !== null && (s < 5 || s % 5 !== 0)) return `Plays live: item ${i + 1} lasts ${it.duration}; stored items last multiples of 5 s.`;
@@ -140,16 +141,17 @@ function seconds(d) {
   return (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) + (+m[4] || 0) / 1000;
 }
 
-// soloDoc is the scene of one item for the preview. A transition plays
-// between its neighbours, shortened so that it comes round quickly.
+// soloDoc is the scene of one item for the preview, also of a disabled
+// one. A transition plays between its enabled neighbours, shortened so
+// that it comes round quickly.
 function soloDoc(doc, i) {
   const items = doc.items;
-  const it = items[i];
+  const it = { ...items[i], disabled: undefined };
   if (it.type !== 'transition') return { v: 1, items: [it] };
   const near = (step) => {
     for (let k = 1; k < items.length; k++) {
       const c = items[(i + step * k + items.length * k) % items.length];
-      if (c.type !== 'transition') return c;
+      if (c.type !== 'transition' && !c.disabled) return c;
     }
     return null;
   };
@@ -157,6 +159,19 @@ function soloDoc(doc, i) {
   if (!prev || !next) return { v: 1, items: [it, ...(next ? [next] : [])] };
   const short = (c, d) => (c.type === 'scene' ? c : { ...c, duration: d, loops: undefined });
   return { v: 1, items: [short(prev, '1s'), it, short(next, '2s')] };
+}
+
+// onOff is the switch that leaves an item or a drawing operation out of
+// the scene without deleting it.
+function onOff(thing, what, onchange) {
+  const t = toggle(!thing.disabled, (on) => {
+    if (on) delete thing.disabled; else thing.disabled = true;
+    onchange();
+  });
+  t.classList.add('small');
+  t.title = thing.disabled ? `Disabled: switch the ${what} on` : `Switch the ${what} off`;
+  t.querySelector('input').setAttribute('aria-label', `${what[0].toUpperCase() + what.slice(1)} enabled`);
+  return t;
 }
 
 function itemSummary(it) {
@@ -291,8 +306,9 @@ export function scenePage(root, id) {
         const openOps = new Set();
         const renderOps = () => mount(ops, it.layers.map((op, k) => {
           const isOpen = openOps.has(k);
-          return h('li.op' + (isOpen ? '.open' : ''),
+          return h('li.op' + (isOpen ? '.open' : '') + (op.disabled ? '.off' : ''),
             h('div.op-head',
+              onOff(op, 'operation', () => { changed(); renderOps(); }),
               h('button.op-toggle', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { isOpen ? openOps.delete(k) : openOps.add(k); renderOps(); } },
                 h('strong', OP_TYPES[op.op] || op.op), h('span.muted', opSummary(op)), op.layer && h('span.badge', op.layer)),
               h('button.icon-only', { type: 'button', 'aria-label': 'Up', disabled: k === 0, onclick: () => { [it.layers[k - 1], it.layers[k]] = [it.layers[k], it.layers[k - 1]]; changed(); renderOps(); } }, icon('up')),
@@ -329,8 +345,9 @@ export function scenePage(root, id) {
     mount(list, doc.items.map((it, i) => {
       const [label, ic] = ITEM_TYPES[it.type] || [it.type, 'code'];
       const isOpen = open.has(i);
-      return h('li.item' + (it.type === 'transition' ? '.transition' : '') + (isOpen ? '.open' : '') + (solo === i ? '.playing' : ''),
+      return h('li.item' + (it.type === 'transition' ? '.transition' : '') + (isOpen ? '.open' : '') + (solo === i ? '.playing' : '') + (it.disabled ? '.off' : ''),
         h('div.item-head',
+          onOff(it, 'item', () => changed(true)),
           h('button.item-toggle', { type: 'button', 'aria-expanded': String(isOpen), onclick: () => { isOpen ? open.delete(i) : open.add(i); renderItems(); } },
             (it.type === 'image' || it.type === 'animation') ? thumb(it.url, { class: 'mini' }) : h('span.item-icon', icon(ic)),
             h('span.item-title',

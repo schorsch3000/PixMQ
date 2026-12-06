@@ -173,7 +173,10 @@ A playlist, played in a loop.
 | `transition` | `effect` and `duration` (default 500ms): leads into the next item (after the last item: into the first) |
 
 Every item may have a `name`: it only helps to keep things apart (the web
-interface shows it), the Juggler ignores it.
+interface shows it), the Juggler ignores it. `"disabled": true` leaves an
+item out of the scene without deleting it; the same works for the drawing
+operations of a canvas. A disabled item keeps the switches of its
+operations.
 
 Transition effects: `fade`, `slide-left`, `slide-right`, `slide-up`,
 `slide-down` (the next picture pushes the current one out), `wipe-left`,

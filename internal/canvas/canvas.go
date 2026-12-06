@@ -21,11 +21,13 @@ import (
 // Op is one draw operation. Coordinates are canvas pixels, rectangles are
 // [x, y, width, height].
 type Op struct {
-	ID    string   `json:"id,omitempty"`    // echoed in the result
-	Layer string   `json:"layer,omitempty"` // default "main"
-	Op    string   `json:"op"`
-	Color string   `json:"color,omitempty"` // #rgb, #rrggbb, #rrggbbaa or a name
-	Alpha *float64 `json:"alpha,omitempty"` // opacity of the whole operation, 0 to 1
+	ID    string `json:"id,omitempty"`    // echoed in the result
+	Layer string `json:"layer,omitempty"` // default "main"
+	Op    string `json:"op"`
+	// Disabled operations are skipped (scenes: switched off in the editor)
+	Disabled bool     `json:"disabled,omitempty"`
+	Color    string   `json:"color,omitempty"` // #rgb, #rrggbb, #rrggbbaa or a name
+	Alpha    *float64 `json:"alpha,omitempty"` // opacity of the whole operation, 0 to 1
 
 	X     int   `json:"x,omitempty"`
 	Y     int   `json:"y,omitempty"`
@@ -120,6 +122,9 @@ func (c *Canvas) layer(name string, create bool) *layer {
 
 // Apply runs one operation.
 func (c *Canvas) Apply(ctx context.Context, op Op, fetch Fetch) error {
+	if op.Disabled {
+		return nil
+	}
 	name := op.Layer
 	if name == "" {
 		name = "main"

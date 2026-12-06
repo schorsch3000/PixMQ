@@ -133,6 +133,31 @@ func TestResolveAndCanvas(t *testing.T) {
 	}
 }
 
+func TestResolveDisabled(t *testing.T) {
+	scenes := map[string]*Scene{"inner": {V: 1, Items: []Item{{Type: "image", URL: "inner.png"}}}}
+	lookup := func(id string) *Scene { return scenes[id] }
+	s := &Scene{V: 1, Items: []Item{
+		{Type: "image", URL: "off.png", Disabled: true},
+		{Type: "scene", Ref: "inner", Disabled: true},
+		{Type: "transition", Effect: "fade", Disabled: true},
+		{Type: "canvas", Layers: []canvas.Op{{Op: "fill"}, {Op: "text", Text: "{{time:15:04}}", Disabled: true}}},
+	}}
+	items, err := Resolve(s, lookup)
+	if err != nil || len(items) != 1 || items[0].Type != "canvas" || items[0].Transition != nil {
+		t.Fatalf("resolve: %+v %v", items, err)
+	}
+	if len(items[0].Layers) != 1 || items[0].Dynamic() {
+		t.Errorf("disabled operation kept: %+v", items[0].Layers)
+	}
+	if len(s.Items[3].Layers) != 2 {
+		t.Error("Resolve changed the scene")
+	}
+	s.Items[3].Disabled = true
+	if _, err := Resolve(s, lookup); err == nil {
+		t.Error("a scene without enabled items was accepted")
+	}
+}
+
 func TestTransitionItems(t *testing.T) {
 	s, err := Parse([]byte(`{"v":1,"items":[
 		{"type":"image","url":"still.png","duration":"5s"},

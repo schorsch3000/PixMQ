@@ -345,6 +345,13 @@ select { cursor: pointer; }
 .op-toggle { flex: 1; justify-content: flex-start; gap: 0.6rem; background: transparent; border: 0; min-width: 0; overflow: hidden; }
 .op-toggle .muted { overflow: hidden; text-overflow: ellipsis; font-weight: 400; font-size: 0.85rem; }
 .op-toggle:hover { border: 0; }
+.toggle.small .track { width: 30px; height: 17px; }
+.toggle.small .knob { top: 2.5px; left: 2.5px; width: 12px; height: 12px; }
+.toggle.small input:checked + .track .knob { transform: translateX(13px); }
+.item-head > .toggle { margin-left: 0.3rem; }
+.op-head > .toggle { margin: 0 0.2rem 0 0.3rem; }
+.item.off > .item-head .item-toggle, .op.off > .op-head .op-toggle { opacity: 0.45; }
+.item.off > .item-head .item-title strong, .op.off > .op-head .op-toggle strong { text-decoration: line-through; }
 .op .op-form { padding: 0.25rem 0.75rem 0.75rem; border-top: 1px solid var(--line); }
 img.mini, .img-placeholder.mini, .img-error.mini {
   width: 40px; height: 40px; object-fit: contain; border-radius: 6px; background: var(--led-bg); flex: none;

@@ -13,6 +13,7 @@ import (
 	"image"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"time"
 
 	"github.com/schorsch3000/PixMQ/internal/canvas"
@@ -30,6 +31,7 @@ type Scene struct {
 // Item is one entry of a scene.
 type Item struct {
 	Type     string `json:"type"`               // image, animation, canvas, scene, transition
+	Disabled bool   `json:"disabled,omitempty"` // left out of the scene
 	URL      string `json:"url,omitempty"`      // image, animation
 	Duration string `json:"duration,omitempty"` // e.g. "10s"
 	Loops    int    `json:"loops,omitempty"`    // animation: play this often
@@ -83,8 +85,8 @@ func Parse(data []byte) (*Scene, error) {
 }
 
 // Resolve replaces scene references with the items of the referenced
-// scenes, recursively, and attaches transition items to the item they lead
-// into.
+// scenes, recursively, leaves out disabled items and drawing operations,
+// and attaches transition items to the item they lead into.
 func Resolve(s *Scene, lookup func(id string) *Scene) ([]Item, error) {
 	items, err := resolve(s.Items, lookup, nil)
 	if err != nil {
@@ -110,7 +112,7 @@ func Resolve(s *Scene, lookup func(id string) *Scene) ([]Item, error) {
 		pending = &Transition{Effect: item.Effect, Duration: item.Duration}
 	}
 	if len(out) == 0 {
-		return nil, errors.New("scene has no items besides transitions")
+		return nil, errors.New("scene has no enabled items besides transitions")
 	}
 	if pending != nil { // the last item leads into the first one
 		if out[0].Transition != nil {
@@ -124,7 +126,13 @@ func Resolve(s *Scene, lookup func(id string) *Scene) ([]Item, error) {
 func resolve(items []Item, lookup func(string) *Scene, path []string) ([]Item, error) {
 	var out []Item
 	for _, item := range items {
+		if item.Disabled {
+			continue
+		}
 		if item.Type != "scene" {
+			if slices.ContainsFunc(item.Layers, func(op canvas.Op) bool { return op.Disabled }) {
+				item.Layers = slices.DeleteFunc(slices.Clone(item.Layers), func(op canvas.Op) bool { return op.Disabled })
+			}
 			out = append(out, item)
 			continue
 		}

@@ -83,6 +83,15 @@ up as `pixmq/device/idm-xxxxxx/...` (the last 6 hex digits of the address,
 as in the display's name `IDM-XXXXXX`). Use one power supply per display
 that can deliver its peak current: weak supplies make them reboot.
 
+### Home Assistant app
+
+The relay also runs as a Home Assistant app (add-on) on Home Assistant OS,
+e.g. on a Raspberry Pi with its built-in Bluetooth (64-bit: aarch64, or
+amd64). Add `https://github.com/schorsch3000/PixMQ` under Settings > Apps >
+App store > Repositories and install **PixMQ Relay**. Without a broker
+option it uses the Mosquitto broker app. The Juggler runs elsewhere (Docker,
+release package). See [its documentation](homeassistant/pixmq-relay/DOCS.md).
+
 ## Web interface
 
 The Juggler's HTTP port (`-http :8080`, on in the Docker image) also serves

@@ -1,0 +1,38 @@
+#!/usr/bin/with-contenv bashio
+# ==============================================================================
+# Start the relay with the app options. Without a broker option it uses the
+# MQTT broker Home Assistant knows (the Mosquitto broker app).
+# ==============================================================================
+
+# the options from the file the Supervisor writes, which works without its API
+option() {
+  jq -r --arg k "$1" '.[$k] // "" | tostring' /data/options.json
+}
+
+if [[ -n "$(option broker)" ]]; then
+  export PIXMQ_BROKER="$(option broker)"
+  export PIXMQ_USERNAME="$(option username)"
+  export PIXMQ_PASSWORD="$(option password)"
+elif bashio::services.available 'mqtt'; then
+  scheme=tcp
+  if bashio::var.true "$(bashio::services 'mqtt' 'ssl')"; then
+    scheme=ssl
+  fi
+  export PIXMQ_BROKER="${scheme}://$(bashio::services 'mqtt' 'host'):$(bashio::services 'mqtt' 'port')"
+  export PIXMQ_USERNAME="$(bashio::services 'mqtt' 'username')"
+  export PIXMQ_PASSWORD="$(bashio::services 'mqtt' 'password')"
+else
+  bashio::exit.nok "No MQTT broker: install the Mosquitto broker app, or set the broker option."
+fi
+
+export PIXMQ_RELAY_ID="$(option relay_id)"
+export PIXMQ_ADAPTER="$(option adapter)"
+export PIXMQ_PREFIX="$(option prefix)"
+
+args=()
+if [[ "$(option debug)" == "true" ]]; then
+  args+=(-debug)
+fi
+
+bashio::log.info "Relay ${PIXMQ_RELAY_ID} with broker ${PIXMQ_BROKER}"
+exec /usr/bin/pixmq-relay "${args[@]}"

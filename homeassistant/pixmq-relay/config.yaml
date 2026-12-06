@@ -1,0 +1,33 @@
+# Home Assistant app: the PixMQ relay. The version must be a released
+# relay image (ghcr.io/schorsch3000/pixmq-relay:<version>), see Dockerfile.
+name: PixMQ Relay
+version: "0.5.0"
+slug: pixmq_relay
+description: Connects iDotMatrix LED displays over Bluetooth to MQTT for PixMQ
+url: https://github.com/schorsch3000/PixMQ
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+# Bluetooth goes through the host's BlueZ over D-Bus
+host_dbus: true
+services:
+  - mqtt:want
+options:
+  broker: ""
+  username: ""
+  password: ""
+  relay_id: homeassistant
+  adapter: hci0
+  prefix: pixmq
+  debug: false
+schema:
+  broker: str?
+  username: str?
+  password: password?
+  relay_id: match(^[A-Za-z0-9_-]+$)
+  adapter: str
+  prefix: str
+  debug: bool

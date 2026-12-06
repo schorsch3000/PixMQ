@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.5.0 — 2026-12-06
+
+- **Home Assistant app** for the relay (`homeassistant/pixmq-relay`, the
+  repository is this one): a Raspberry Pi with Home Assistant OS becomes a
+  relay, with the Mosquitto broker app found by itself.
+
 ## v0.4.0 — 2026-12-06
 
 - **Web interface** at the Juggler's HTTP port: live pictures of all

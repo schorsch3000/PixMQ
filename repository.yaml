@@ -1,0 +1,6 @@
+# Home Assistant app (add-on) repository: add
+# https://github.com/schorsch3000/PixMQ in Settings > Apps > App store >
+# Repositories. The apps are in homeassistant/.
+name: PixMQ
+url: https://github.com/schorsch3000/PixMQ
+maintainer: Dirk Heilig <dicky.dicky@gmail.com>

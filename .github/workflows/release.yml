@@ -19,6 +19,13 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # the Home Assistant app builds on the relay image of its version
+      - run: |
+          v=$(sed -n 's/^version: "\(.*\)"$/\1/p' homeassistant/pixmq-relay/config.yaml)
+          if [ "$v" != "${GITHUB_REF_NAME#v}" ]; then
+            echo "::error file=homeassistant/pixmq-relay/config.yaml::version $v, the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
       - run: make test
       - run: make release VERSION=${{ github.ref_name }}
       # the release text is the tag's section of CHANGELOG.md

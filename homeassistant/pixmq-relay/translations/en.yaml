@@ -1,0 +1,22 @@
+configuration:
+  broker:
+    name: MQTT broker
+    description: >-
+      host, host:port or URL (tcp://, ssl://, ws://, wss://). Leave empty to
+      use the Mosquitto broker app.
+  username:
+    name: MQTT user name
+    description: Only with your own broker; the Mosquitto broker app needs none here.
+  password:
+    name: MQTT password
+  relay_id:
+    name: Relay ID
+    description: Unique per relay; it appears in the PixMQ topics and on the Relays page.
+  adapter:
+    name: Bluetooth adapter
+    description: hci0, hci1, ...
+  prefix:
+    name: Topic prefix
+    description: The same as the Juggler's.
+  debug:
+    name: Debug logging

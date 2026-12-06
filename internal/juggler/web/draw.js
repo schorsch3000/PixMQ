@@ -1,7 +1,7 @@
 // The tools of interactive mode: a pixel painter, a builder for every draw
 // operation, pictures, the layers and raw JSON.
 
-import { h, icon, mount, api, run, toast, field, select, toggle, debounce, confirmDialog, preview, fontOptions } from './lib.js';
+import { h, icon, mount, api, run, toast, field, select, toggle, debounce, confirmDialog, preview, fontOptions, gradientDirection } from './lib.js';
 import { store, canvasSize, loadLive, loadAssets } from './store.js';
 import { pickAsset, uploadFiles } from './assets.js';
 
@@ -282,7 +282,8 @@ function opBuilder(screen, withTransition, sent) {
     if (has('paint')) {
       if (s.paintKind === 'gradient') {
         op.gradient = s.gradient;
-        if (s.direction !== 'horizontal') op.direction = s.direction;
+        if (s.angle !== undefined) op.angle = s.angle;
+        else if (s.direction !== 'horizontal') op.direction = s.direction;
       } else if (s.paintKind === 'pattern') {
         op.pattern = s.pattern;
         if (s.patternFit !== 'cover') op.fit = s.patternFit;
@@ -354,7 +355,7 @@ function paintFields(s, render, update) {
         h('input', { type: 'color', value: c, 'aria-label': `Colour ${i + 1}`, oninput: (e) => { s.gradient[i] = e.target.value; update(); } }),
         s.gradient.length > 2 && h('button.icon-only', { type: 'button', 'aria-label': 'Remove colour', onclick: () => { s.gradient.splice(i, 1); render(); } }, icon('x')))),
       h('button.icon-only', { type: 'button', 'aria-label': 'Add colour', onclick: () => { s.gradient.push('#0000ff'); render(); } }, icon('plus')),
-      select(['horizontal', 'vertical', 'diagonal', 'diagonal-up'], s.direction, { 'aria-label': 'Direction', onchange: (e) => { s.direction = e.target.value; update(); } }));
+      gradientDirection(s.direction, s.angle, (dir, angle) => { s.angle = angle; if (dir) s.direction = dir; update(); }));
   } else if (s.paintKind === 'pattern') {
     body = h('div.row', preview(s.pattern),
       h('input', { value: s.pattern, placeholder: 'asset:… or https://…', spellcheck: false, oninput: (e) => { s.pattern = e.target.value.trim(); update(); } }),

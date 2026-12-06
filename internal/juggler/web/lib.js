@@ -394,6 +394,32 @@ export function select(options, value, attrs = {}) {
   }));
 }
 
+// gradientDirection chooses where a gradient runs: a named direction or
+// an angle in degrees (0 left to right, 90 top to bottom). onChange gets
+// (direction, angle) with one of them undefined.
+const DIRECTION_ANGLES = { horizontal: 0, vertical: 90, diagonal: 45, 'diagonal-up': 315 };
+export function gradientDirection(direction, angle, onChange) {
+  let named = direction || 'horizontal';
+  const norm = (v) => ((Math.round(v) % 360) + 360) % 360;
+  const slider = h('input', { type: 'range', min: 0, max: 359, step: 1, value: norm(angle ?? 0), 'aria-label': 'Angle',
+    oninput: (e) => { deg.value = e.target.value; onChange(undefined, +e.target.value); } });
+  const deg = h('input.angle-deg', { type: 'number', min: -360, max: 360, step: 1, value: angle ?? 0, 'aria-label': 'Angle in degrees',
+    oninput: (e) => { const v = parseFloat(e.target.value); if (Number.isFinite(v)) { slider.value = norm(v); onChange(undefined, v); } } });
+  const box = h('span.slider.angle', { hidden: angle === undefined }, slider, deg, '°');
+  const sel = select([...Object.keys(DIRECTION_ANGLES), ['angle', 'angle…']], angle !== undefined ? 'angle' : named, {
+    'aria-label': 'Direction',
+    onchange: (e) => {
+      const v = e.target.value;
+      box.hidden = v !== 'angle';
+      if (v !== 'angle') { named = v; onChange(v, undefined); return; }
+      const a = DIRECTION_ANGLES[named] ?? 0;
+      slider.value = a; deg.value = a;
+      onChange(undefined, a);
+    },
+  });
+  return h('span.row.wrap.direction', sel, box);
+}
+
 export function toggle(checked, onchange, label) {
   return h('label.toggle',
     h('input', { type: 'checkbox', role: 'switch', checked, onchange: (e) => onchange(e.target.checked) }),

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.6.1 — 2026-12-06
+
+- Gradients run at any angle: `"angle": 30` (degrees, 0 left to right, 90
+  top to bottom) instead of a named direction; in the web interface
+  "angle…" in the direction list, with a slider and a degree field.
+
 ## v0.6.0 — 2026-12-06
 
 - The Juggler does not start when it cannot write its data directory, and

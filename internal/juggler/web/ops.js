@@ -1,6 +1,6 @@
 // Editing one draw operation in place: the layers of canvas items.
 
-import { h, icon, mount, field, select, toggle, preview, fontOptions } from './lib.js';
+import { h, icon, mount, field, select, toggle, preview, fontOptions, gradientDirection } from './lib.js';
 import { pickAsset } from './assets.js';
 import { store } from './store.js';
 
@@ -103,7 +103,7 @@ export function opForm(op, onChange, { scene = false } = {}) {
   const paint = () => {
     const kind = op.gradient ? 'gradient' : op.pattern !== undefined ? 'pattern' : 'color';
     const choose = (k) => {
-      delete op.color; delete op.gradient; delete op.pattern; delete op.direction;
+      delete op.color; delete op.gradient; delete op.pattern; delete op.direction; delete op.angle;
       if (k === 'gradient') op.gradient = ['#ff0000', '#0000ff'];
       else if (k === 'pattern') op.pattern = '';
       else op.color = '#ffffff';
@@ -116,7 +116,12 @@ export function opForm(op, onChange, { scene = false } = {}) {
           h('input', { type: 'color', value: toHex(c), oninput: (e) => { op.gradient[i] = e.target.value; onChange(); } }),
           op.gradient.length > 2 && h('button.icon-only', { type: 'button', 'aria-label': 'Remove colour', onclick: () => { op.gradient.splice(i, 1); onChange(); render(); } }, icon('x')))),
         h('button.icon-only', { type: 'button', 'aria-label': 'Add colour', onclick: () => { op.gradient.push('#00ff00'); onChange(); render(); } }, icon('plus')),
-        select(['horizontal', 'vertical', 'diagonal', 'diagonal-up'], op.direction || 'horizontal', { 'aria-label': 'Direction', onchange: (e) => set('direction', e.target.value === 'horizontal' ? undefined : e.target.value) }));
+        gradientDirection(op.direction, op.angle, (dir, angle) => {
+          delete op.direction; delete op.angle;
+          if (angle !== undefined) op.angle = angle;
+          else if (dir !== 'horizontal') op.direction = dir;
+          onChange();
+        }));
     } else if (kind === 'pattern') {
       body = h('div.row', preview(op.pattern),
         h('input', { value: op.pattern || '', placeholder: 'asset:… or https://…', spellcheck: false, oninput: (e) => set('pattern', e.target.value.trim() || '') }),

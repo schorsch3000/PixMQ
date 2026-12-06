@@ -330,7 +330,9 @@ between them (narrower texts, e.g. a clock).
 
 Instead of `color`, `fill`, `line`, `rect`, `circle` and `text` can be
 painted with `gradient` (two or more colours, evenly spaced; `direction`:
-`horizontal`, `vertical`, `diagonal`, `diagonal-up`) or `pattern` (a picture
+`horizontal`, `vertical`, `diagonal`, `diagonal-up`, or instead `angle` in
+degrees: 0 runs left to right, 90 top to bottom, 45 from the top left corner
+to the bottom right one) or `pattern` (a picture
 URL; a GIF animates; `fit`, default `cover`). Both are stretched over what
 the operation draws, e.g. the letters of a text:
 

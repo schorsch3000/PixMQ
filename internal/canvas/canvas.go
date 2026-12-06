@@ -11,6 +11,7 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -51,6 +52,7 @@ type Op struct {
 	// animate), stretched over what the operation draws.
 	Gradient  []string `json:"gradient,omitempty"`
 	Direction string   `json:"direction,omitempty"` // horizontal (default), vertical, diagonal, diagonal-up
+	Angle     float64  `json:"angle,omitempty"`     // instead of direction: degrees, 0 left to right, 90 top to bottom
 	Pattern   string   `json:"pattern,omitempty"`
 
 	// Transition shows the change of this operation with an effect from
@@ -258,7 +260,9 @@ func (c *Canvas) paint(ctx context.Context, op Op, mask *image.RGBA, fetch Fetch
 	w, h := float64(max(area.Dx()-1, 1)), float64(max(area.Dy()-1, 1))
 	var pos func(x, y float64) float64
 	switch op.Direction {
-	case "", "horizontal":
+	case "":
+		pos = angled(op.Angle, w, h)
+	case "horizontal":
 		pos = func(x, y float64) float64 { return x / w }
 	case "vertical":
 		pos = func(x, y float64) float64 { return y / h }
@@ -269,6 +273,9 @@ func (c *Canvas) paint(ctx context.Context, op Op, mask *image.RGBA, fetch Fetch
 	default:
 		return nil, fmt.Errorf("unknown gradient direction %q", op.Direction)
 	}
+	if op.Direction != "" && op.Angle != 0 {
+		return nil, errors.New("a gradient has a direction or an angle, not both")
+	}
 	img := image.NewRGBA(mask.Bounds())
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		for x := area.Min.X; x < area.Max.X; x++ {
@@ -276,6 +283,20 @@ func (c *Canvas) paint(ctx context.Context, op Op, mask *image.RGBA, fetch Fetch
 		}
 	}
 	return &render.Media{Frames: []render.Frame{{Image: img}}}, nil
+}
+
+// angled is the position along a gradient at deg degrees (clockwise, 0:
+// left to right) in a w x h area: the corners the gradient runs between
+// get the first and the last colour.
+func angled(deg, w, h float64) func(x, y float64) float64 {
+	sin, cos := math.Sincos(deg * math.Pi / 180)
+	proj := func(x, y float64) float64 { return x*cos + y*sin }
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for _, p := range [][2]float64{{0, 0}, {w, 0}, {0, h}, {w, h}} {
+		v := proj(p[0], p[1])
+		lo, hi = min(lo, v), max(hi, v)
+	}
+	return func(x, y float64) float64 { return (proj(x, y) - lo) / (hi - lo) }
 }
 
 // between returns the colour at t (0 to 1) of evenly spaced stops.

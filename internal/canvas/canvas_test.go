@@ -205,6 +205,30 @@ func TestGradientAndPattern(t *testing.T) {
 		t.Errorf("inside the 8 %v, want black", got)
 	}
 
+	// angles in degrees: 90 runs top to bottom, 180 right to left, 45
+	// from the top left corner to the bottom right one
+	for _, tc := range []struct {
+		angle              string
+		red, blue, between [2]int
+	}{
+		{"90", [2]int{3, 0}, [2]int{3, 7}, [2]int{3, 3}},
+		{"180", [2]int{7, 3}, [2]int{0, 3}, [2]int{4, 3}},
+		{"45", [2]int{0, 0}, [2]int{7, 7}, [2]int{7, 0}},
+		{"-90", [2]int{3, 7}, [2]int{3, 0}, [2]int{3, 4}},
+	} {
+		c = New(8, 8)
+		apply(t, c, `{"op":"fill","gradient":["red","blue"],"angle":`+tc.angle+`}`)
+		if got := at(c, 0, tc.red[0], tc.red[1]); got != (color.RGBA{255, 0, 0, 255}) {
+			t.Errorf("angle %s: %v at %v, want red", tc.angle, got, tc.red)
+		}
+		if got := at(c, 0, tc.blue[0], tc.blue[1]); got != (color.RGBA{0, 0, 255, 255}) {
+			t.Errorf("angle %s: %v at %v, want blue", tc.angle, got, tc.blue)
+		}
+		if got := at(c, 0, tc.between[0], tc.between[1]); got.R < 100 || got.B < 100 {
+			t.Errorf("angle %s: %v at %v, want a mix", tc.angle, got, tc.between)
+		}
+	}
+
 	// an animated pattern animates the text
 	c = New(8, 8)
 	apply(t, c, `{"op":"rect","rect":[2,2,4,4],"fill":true,"pattern":"blink.gif"}`)
@@ -222,6 +246,7 @@ func TestGradientAndPattern(t *testing.T) {
 	for _, doc := range []string{
 		`{"op":"fill","gradient":["red"]}`,
 		`{"op":"fill","gradient":["red","blue"],"direction":"sideways"}`,
+		`{"op":"fill","gradient":["red","blue"],"direction":"vertical","angle":30}`,
 		`{"op":"fill","gradient":["red","blue"],"pattern":"red.png"}`,
 	} {
 		ops, _ := ParseOps([]byte(doc))

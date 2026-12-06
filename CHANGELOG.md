@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.5.0 — 2026-12-06
 
 - **Web interface** at the Juggler's HTTP port: live pictures of all
   screens and their controls, a pixel painter and every draw operation for
@@ -25,14 +25,24 @@
 - **Release packages per program**: `pixmq-juggler-…` and `pixmq-relay-…`
   for each platform, new for **Windows** (amd64, arm64; the relay with the
   system's Bluetooth, not tried on hardware yet) and the Juggler for
-  **macOS**. `make release` replaces `make dist` (packages in `release/`).
+  **macOS**. `make release` replaces `make dist` (packages in `release/`),
+  `make cross` checks the builds for all release platforms (`make arm64`
+  and `make armv6` are gone).
 - **The official app's picture library** in the web interface: browse it by
   category, take pictures into your images (also from the image picker),
   or download all of it. Fetched from the maker's server for your own
-  Juggler, never shipped with PixMQ.
+  Juggler, never shipped with PixMQ. One browser everywhere filters by
+  type, category and size, shows the pictures you already have first and
+  asks the maker's server only for the rest; the Unused tab of the images
+  leaves library pictures out.
+- Animations loop in the browser: GIFs without a loop count get one when
+  they are served.
 - Scene items can have a `name`, only for organizing them in the editor.
 - **Relays page**: the relays with their displays and signal strength, and
-  what their scans found.
+  what their scans found. An offline relay can be forgotten (its status
+  and scan reports).
+- **Versions**: the Juggler's next to its name, each relay's on its card;
+  relays publish their version when offline too.
 - **What a display is doing**: the Displays page shows uploads with
   progress and time left, commands, content being prepared, calibration,
   waiting operations, the last upload and the last error.

@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.5.0 — 2026-12-06
+## v0.4.0 — 2026-12-06
 
 - **Web interface** at the Juggler's HTTP port: live pictures of all
   screens and their controls, a pixel painter and every draw operation for
@@ -9,9 +9,10 @@
   editor plays single items (a transition between its neighbours), shows
   how long the loops of an animation last, and the previews show the dark
   gaps between the LEDs.
-- HTTP API: previews of screens and of unsaved scenes as GIFs
-  (`/screens/{id}/preview`, `/preview`), `/media`, `/info`, names and metadata of
-  uploaded images, and which images are in use.
+- **Switch items off** in the scene editor, and each drawing operation of a
+  drawing: `"disabled": true` leaves them out of the scene without deleting
+  them. Switching an item off keeps the switches of its operations; the
+  preview still plays a disabled item on its own.
 - **White balance** per display (`white_balance` in the device config),
   applied before the gamma correction, and a calibration in the web
   interface: the display shows a test card with the values being tried.
@@ -22,12 +23,6 @@
 - **More fonts**: the X11 pixel fonts from 4x6 to 10x20 (some bold), all
   with German umlauts and ß (the small 3x5 font too), each in fixed or
   variable width (`"variable": true`).
-- **Release packages per program**: `pixmq-juggler-…` and `pixmq-relay-…`
-  for each platform, new for **Windows** (amd64, arm64; the relay with the
-  system's Bluetooth, not tried on hardware yet) and the Juggler for
-  **macOS**. `make release` replaces `make dist` (packages in `release/`),
-  `make cross` checks the builds for all release platforms (`make arm64`
-  and `make armv6` are gone).
 - **The official app's picture library** in the web interface: browse it by
   category, take pictures into your images (also from the image picker),
   or download all of it. Fetched from the maker's server for your own
@@ -35,37 +30,48 @@
   type, category and size, shows the pictures you already have first and
   asks the maker's server only for the rest; the Unused tab of the images
   leaves library pictures out.
-- Animations loop in the browser: GIFs without a loop count get one when
-  they are served.
-- Scene items can have a `name`, only for organizing them in the editor.
-- **Relays page**: the relays with their displays and signal strength, and
-  what their scans found. An offline relay can be forgotten (its status
-  and scan reports).
-- **Versions**: the Juggler's next to its name, each relay's on its card;
-  relays publish their version when offline too.
-- **What a display is doing**: the Displays page shows uploads with
-  progress and time left, commands, content being prepared, calibration,
-  waiting operations, the last upload and the last error.
-- Live playback: an item's time starts when its upload is finished. Large
-  animations took longer to upload than they were shown, so the next
-  upload froze the display before they could play.
-- `-file-root` / `PIXMQ_FILE_ROOT`: the directory `file://` URLs are read below.
-- `-web-dir` / `PIXMQ_WEB_DIR` serves the interface from a directory, for
-  working on it without rebuilding.
-
-## v0.4.0 — 2026-12-04
-
 - **Several relays** in range of the same display work together: only the
   relay holding a display answers for it and publishes its status, a free
   display goes to the relay with the best signal, the displays of a
   stopped relay move to another one within about half a minute, and the
   Juggler treats the displays of an offline relay as disconnected. A
   restarted relay takes over the connections BlueZ kept for it.
+- **Relays page**: the relays with their displays and signal strength, and
+  what their scans found. An offline relay can be forgotten (its status
+  and scan reports).
+- **Reconnect now** for a disconnected display (Displays page, the
+  display's page, `POST /api/v1/devices/{id}/reconnect`): the relays try
+  it right away instead of after their waiting time
+  (`pixmq/device/<id>/reconnect`). A relay connects displays right after a
+  scan found them, not on its next round 2 s later.
+- **What a display is doing**: the Displays page shows uploads with
+  progress and time left, commands, content being prepared, calibration,
+  waiting operations, the last upload and the last error.
+- **Versions**: the Juggler's next to its name, each relay's on its card;
+  relays publish their version when offline too.
+- **Release packages per program**: `pixmq-juggler-…` and `pixmq-relay-…`
+  for each platform, new for **Windows** (amd64, arm64; the relay with the
+  system's Bluetooth, not tried on hardware yet) and the Juggler for
+  **macOS**. `make release` replaces `make dist` (packages in `release/`),
+  `make cross` checks the builds for all release platforms (`make arm64`
+  and `make armv6` are gone).
+- HTTP API: previews of screens and of unsaved scenes as GIFs
+  (`/screens/{id}/preview`, `/preview`), `/media`, `/info`, names and metadata of
+  uploaded images, and which images are in use.
+- Scene items can have a `name`, only for organizing them in the editor.
+- Animations loop in the browser: GIFs without a loop count get one when
+  they are served.
+- Live playback: an item's time starts when its upload is finished. Large
+  animations took longer to upload than they were shown, so the next
+  upload froze the display before they could play.
+- Scenes larger than about 2.5 MB could not be stored: the upload ran into
+  a fixed 10 minute limit. The limit now grows with the upload time.
 - `-broker` / `PIXMQ_BROKER` accept a bare host or `host:port` (port 1883
   by default). An address the MQTT library cannot use is an error at start;
   before, the programs retried it forever without a word.
-- Scenes larger than about 2.5 MB could not be stored: the upload ran into
-  a fixed 10 minute limit. The limit now grows with the upload time.
+- `-file-root` / `PIXMQ_FILE_ROOT`: the directory `file://` URLs are read below.
+- `-web-dir` / `PIXMQ_WEB_DIR` serves the interface from a directory, for
+  working on it without rebuilding.
 - Hardware findings (docs/HARDWARE.md): connected displays stop
   advertising, at least 3.85 MB fit into the slots, stored items survive a
   power cycle.

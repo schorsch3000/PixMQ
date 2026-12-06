@@ -247,15 +247,15 @@ export function preview(url) {
 
 // showImage shows an image URL large (see viewer).
 export function showImage(url) {
-  const grid = () => api('GET', '/grid?url=' + encodeURIComponent(url));
+  const fetchAs = (mode) => (mode === 'original' ? null : api('GET', '/grid?url=' + encodeURIComponent(url)));
   const p = assetPath(url);
   if (!p) {
-    return viewer({ title: 'Image', grid, external: true, load: async () => ({ src: url, name: url.split(/[?#]/)[0].split('/').pop() || 'image' }) });
+    return viewer({ title: 'Image', fetchAs, external: true, load: async () => ({ src: url, name: url.split(/[?#]/)[0].split('/').pop() || 'image' }) });
   }
   const id = url.slice('asset:'.length);
   return viewer({
     title: 'Image',
-    grid,
+    fetchAs,
     load: async () => {
       const src = await imageURL(p, { cache: true });
       const { store } = await import('./store.js');
@@ -267,31 +267,41 @@ export function showImage(url) {
   });
 }
 
-// showMedia shows a picture the page has as a Blob large, e.g. the
-// preview of a scene.
-export function showMedia(blob, title, name) {
-  return viewer({ title, grid: () => api('POST', '/grid', blob), revoke: true, load: async () => ({ src: URL.createObjectURL(blob), name }) });
-}
-
 // viewer shows a picture large, either pixel by pixel (Original) or with
 // the gaps between the LEDs like on a display (Grid), and downloads it
-// that way: the picture itself, or one enlarged by the Juggler. load()
-// gives { src, name, title }; grid() the enlarged picture as a Blob.
+// that way. load() gives { src, name, title }. fetchAs(mode, format) gives
+// the download as a Blob, or null for src itself. With formats, the
+// download format can be chosen; colors (the picture's number of colours)
+// warns when a GIF cannot keep them all.
 let viewMode = 'grid';
-function viewer({ title, load, grid, external = false, revoke = false }) {
+let viewFormat = 'gif';
+const EXT = { 'image/gif': 'gif', 'image/apng': 'png', 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' };
+export function viewer({ title, load, fetchAs, formats = null, colors = 0, external = false, revoke = false }) {
   const led = pixels();
   const frame = h('div.preview-frame.big.image-view', led);
   const heading = h('h2', title);
   const size = h('span.muted');
   let info = null;
-  let gridBlob = null;
+  const got = new Map();
+  const note = h('p.msg.warn', { hidden: true });
+  const warn = () => {
+    const limit = viewMode === 'grid' ? 255 : 256; // the grid needs black for the gaps
+    note.hidden = !(formats && viewFormat === 'gif' && colors > limit);
+    note.textContent = `This has ${colors > 65536 ? 'more than 65,536' : colors.toLocaleString('en')} colours. A GIF keeps at most 256, so similar colours merge; APNG and WebP keep all of them.`;
+  };
   const modes = h('div.segmented.small', { role: 'radiogroup', 'aria-label': 'Download as' });
   const setMode = (m) => {
     viewMode = m;
     led.classList.toggle('no-grid', m === 'original');
     mount(modes, [['original', 'Original'], ['grid', 'Grid']].map(([k, label]) =>
       h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === m), class: k === m ? 'on' : '', onclick: () => setMode(k) }, label)));
+    warn();
   };
+  const format = formats && select(formats.map((f) => [f, f.toUpperCase()]), formats.includes(viewFormat) ? viewFormat : formats[0], {
+    'aria-label': 'Format', title: 'Format of the download',
+    onchange: (e) => { viewFormat = e.target.value; warn(); },
+  });
+  if (formats && !formats.includes(viewFormat)) viewFormat = formats[0];
   setMode(viewMode);
   const saveAs = (href, name) => {
     const a = h('a', { href, download: name, hidden: true });
@@ -303,17 +313,20 @@ function viewer({ title, load, grid, external = false, revoke = false }) {
     type: 'button',
     disabled: true,
     onclick: async () => {
-      if (viewMode === 'original') {
-        // another site's picture: the browser downloads it only from there
-        if (external) window.open(info.src, '_blank', 'noopener,noreferrer');
-        else saveAs(info.src, info.name);
-        return;
-      }
+      const fmt = formats ? viewFormat : '';
+      const key = viewMode + '/' + fmt;
       save.disabled = true;
       try {
-        gridBlob ??= await grid();
-        const u = URL.createObjectURL(gridBlob);
-        saveAs(u, info.name.replace(/\.\w+$/, '') + '-grid.' + (gridBlob.type === 'image/gif' ? 'gif' : 'png'));
+        if (!got.has(key)) got.set(key, await fetchAs(viewMode, fmt));
+        const blob = got.get(key);
+        if (!blob) {
+          // another site's picture: the browser downloads it only from there
+          if (external) window.open(info.src, '_blank', 'noopener,noreferrer');
+          else saveAs(info.src, info.name);
+          return;
+        }
+        const u = URL.createObjectURL(blob);
+        saveAs(u, info.name.replace(/\.\w+$/, '') + (viewMode === 'grid' ? '-grid' : '') + '.' + (EXT[blob.type] || 'bin'));
         setTimeout(() => URL.revokeObjectURL(u), 60000);
       } catch (e) {
         toast(e.message, 'error');
@@ -325,7 +338,8 @@ function viewer({ title, load, grid, external = false, revoke = false }) {
   const close = modal(() => [
     h('div.dialog-head', heading, h('button.icon-only', { type: 'button', 'aria-label': 'Close', onclick: () => close() }, icon('x'))),
     frame,
-    h('div.actions.spread', size, h('div.row', modes, save))], { wide: true });
+    h('div.actions.spread', size, h('div.row', format, modes, save)),
+    note], { wide: true });
   document.querySelector('dialog:last-of-type')?.addEventListener('close', () => { if (revoke && info) URL.revokeObjectURL(info.src); });
   const image = led.querySelector('img');
   image.addEventListener('load', () => { size.textContent = `${image.naturalWidth} × ${image.naturalHeight}`; });

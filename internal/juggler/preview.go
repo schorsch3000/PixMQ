@@ -55,8 +55,9 @@ func (j *Juggler) canvasSizeLocked(screen string) (int, int) {
 }
 
 // previewScene renders the items of a scene one after the other, each with
-// its transition, for at most previewItemMax.
-func (j *Juggler) previewScene(ctx context.Context, sc *scene.Scene, w, h int) (*render.Media, error) {
+// its transition, for at most previewItemMax. seed picks the random
+// effects and now is the time of clocks: the same make the same preview.
+func (j *Juggler) previewScene(ctx context.Context, sc *scene.Scene, w, h int, seed uint64, now time.Time) (*render.Media, error) {
 	items, err := scene.Resolve(sc, j.scene)
 	if err != nil {
 		return nil, err
@@ -66,9 +67,8 @@ func (j *Juggler) previewScene(ctx context.Context, sc *scene.Scene, w, h int) (
 	}
 	t := scene.Target{Width: w, Height: h}
 	ctx = scene.WithVariables(ctx, j.variable)
-	r := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	r := rand.New(rand.NewPCG(seed, 0))
 	out := &render.Media{}
-	now := time.Now()
 	for i, item := range items {
 		prev := items[(i+len(items)-1)%len(items)]
 		media, duration, err := scene.RenderEntry(ctx, prev, item.WithEffect(r), t, j.fetch, now)
@@ -117,24 +117,26 @@ func (j *Juggler) httpScreenPreview(w http.ResponseWriter, r *http.Request) {
 		if picture == nil {
 			picture = blank(width, height)
 		}
-		writeGIF(w, picture)
+		writeMedia(w, r, picture)
 	case sc == nil:
 		httpError(w, http.StatusNotFound, "the screen's scene does not exist")
 	default:
 		ctx, cancel := context.WithTimeout(r.Context(), previewTimeout)
 		defer cancel()
-		media, err := j.previewScene(ctx, sc, width, height)
+		media, err := j.previewScene(ctx, sc, width, height, rand.Uint64(), time.Now())
 		if err != nil {
 			httpError(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
-		writeGIF(w, media)
+		writeMedia(w, r, media)
 	}
 }
 
 // httpPreview renders a scene document from the request body, e.g. while
 // it is edited: on the canvas of ?screen=<id>, or ?size=<w>x<h> (default
-// 32x32).
+// 32x32). The answer names the seed of the random effects and the time it
+// rendered (X-Preview-Seed, X-Preview-Time in Unix ms); ?seed= and ?at=
+// render the same preview again, e.g. in another format (see writeMedia).
 func (j *Juggler) httpPreview(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -160,14 +162,32 @@ func (j *Juggler) httpPreview(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	seed := rand.Uint64()
+	if s := r.URL.Query().Get("seed"); s != "" {
+		if seed, err = strconv.ParseUint(s, 10, 64); err != nil {
+			httpError(w, http.StatusBadRequest, "seed: "+err.Error())
+			return
+		}
+	}
+	now := time.Now()
+	if s := r.URL.Query().Get("at"); s != "" {
+		ms, err := strconv.ParseInt(s, 10, 64)
+		if err != nil {
+			httpError(w, http.StatusBadRequest, "at: want Unix milliseconds")
+			return
+		}
+		now = time.UnixMilli(ms)
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), previewTimeout)
 	defer cancel()
-	media, err := j.previewScene(ctx, sc, width, height)
+	media, err := j.previewScene(ctx, sc, width, height, seed, now)
 	if err != nil {
 		httpError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	writeGIF(w, media)
+	w.Header().Set("X-Preview-Seed", strconv.FormatUint(seed, 10))
+	w.Header().Set("X-Preview-Time", strconv.FormatInt(now.UnixMilli(), 10))
+	writeMedia(w, r, media)
 }
 
 // httpGrid enlarges a picture with gaps between the pixels like the LED
@@ -186,7 +206,7 @@ func (j *Juggler) httpGrid(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
-	out, typ, err := render.Grid(data)
+	out, typ, err := render.Grid(data, r.URL.Query().Get("format"))
 	if err != nil {
 		httpError(w, http.StatusUnprocessableEntity, err.Error())
 		return
@@ -200,13 +220,19 @@ func blank(w, h int) *render.Media {
 	return &render.Media{Frames: []render.Frame{{Image: image.NewRGBA(image.Rect(0, 0, w, h))}}}
 }
 
-func writeGIF(w http.ResponseWriter, m *render.Media) {
-	data, err := render.EncodeGIF(m)
+// writeMedia answers with a preview as a GIF, or as ?format= apng or webp
+// (all colours), enlarged with gaps between the LEDs with ?grid=1.
+// X-Colors is how many colours it has: a GIF keeps 256, and one more is
+// the black of the gaps.
+func writeMedia(w http.ResponseWriter, r *http.Request, m *render.Media) {
+	grid := r.URL.Query().Get("grid") == "1"
+	data, typ, err := render.Encode(m, r.URL.Query().Get("format"), grid)
 	if err != nil {
-		httpError(w, http.StatusInternalServerError, err.Error())
+		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	w.Header().Set("Content-Type", "image/gif")
+	w.Header().Set("X-Colors", strconv.Itoa(render.Colors(m, 1<<16)))
+	w.Header().Set("Content-Type", typ)
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(data)
 }

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"image"
 	"image/color"
-	"image/draw"
 	"image/gif"
 	"image/png"
 	"time"
@@ -13,10 +12,11 @@ import (
 
 // Grid enlarges a picture to look like the LED panel: every pixel a square
 // with a thin black gap after it, as in the web interface. A GIF stays an
-// animated GIF (on black, like on the panel); other pictures become a PNG.
-// It returns the picture and its content type.
-func Grid(data []byte) ([]byte, string, error) {
-	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+// animated GIF (on black, like on the panel), or becomes the format given
+// (see Encode); other pictures become a PNG. It returns the picture and
+// its content type.
+func Grid(data []byte, format string) ([]byte, string, error) {
+	cfg, srcFormat, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, "", err
 	}
@@ -27,29 +27,27 @@ func Grid(data []byte) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	b := m.Frames[0].Image.Bounds()
-	w, h := b.Dx(), b.Dy()
-	cell, gap := gridCell(w, h)
-	var buf bytes.Buffer
-
-	if format != "gif" {
-		src := m.Frames[0].Image
-		out := image.NewRGBA(image.Rect(0, 0, w*cell, h*cell))
-		draw.Draw(out, out.Bounds(), image.Black, image.Point{}, draw.Src)
-		for y := 0; y < h; y++ {
-			for x := 0; x < w; x++ {
-				r := image.Rect(x*cell, y*cell, (x+1)*cell-gap, (y+1)*cell-gap)
-				draw.Draw(out, r, image.NewUniform(src.RGBAAt(b.Min.X+x, b.Min.Y+y)), image.Point{}, draw.Over)
-			}
-		}
-		if err := png.Encode(&buf, out); err != nil {
+	if format == "" && srcFormat != "gif" {
+		img := opaque(m.Frames[0].Image)
+		b := img.Bounds()
+		cell, gap := gridCell(b.Dx(), b.Dy())
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, gridRGBA(img, cell, gap)); err != nil {
 			return nil, "", err
 		}
 		return buf.Bytes(), "image/png", nil
 	}
+	return Encode(m, format, true)
+}
 
-	// the palette comes from the small frames, with room for the black of
-	// the gaps; each enlarged frame is filled from the indexes of its pixels
+// gridGIF is Grid for GIFs: the palette comes from the small frames, with
+// room for the black of the gaps; each enlarged frame is filled from the
+// indexes of its pixels.
+func gridGIF(m *Media) ([]byte, string, error) {
+	b := m.Frames[0].Image.Bounds()
+	w, h := b.Dx(), b.Dy()
+	cell, gap := gridCell(w, h)
+	var buf bytes.Buffer
 	frames := make([]*image.RGBA, len(m.Frames))
 	for i, f := range m.Frames {
 		frames[i] = opaque(f.Image)
@@ -100,6 +98,25 @@ func Grid(data []byte) ([]byte, string, error) {
 		return nil, "", err
 	}
 	return buf.Bytes(), "image/gif", nil
+}
+
+// gridRGBA enlarges an opaque frame with black gaps.
+func gridRGBA(src *image.RGBA, cell, gap int) *image.RGBA {
+	b := src.Bounds()
+	out := image.NewRGBA(image.Rect(0, 0, b.Dx()*cell, b.Dy()*cell))
+	for y := 0; y < out.Rect.Dy(); y++ {
+		row := out.Pix[y*out.Stride : y*out.Stride+out.Rect.Dx()*4]
+		gapRow := y%cell >= cell-gap
+		for x := 0; x < out.Rect.Dx(); x++ {
+			p := row[x*4 : x*4+4]
+			if gapRow || x%cell >= cell-gap {
+				p[0], p[1], p[2], p[3] = 0, 0, 0, 255
+			} else {
+				copy(p, src.Pix[src.PixOffset(b.Min.X+x/cell, b.Min.Y+y/cell):][:4])
+			}
+		}
+	}
+	return out
 }
 
 // gridCell is the size of a pixel in a grid picture of about 512 pixels

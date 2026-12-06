@@ -24,7 +24,7 @@ func TestGridGIF(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, typ, err := Grid(data)
+	out, typ, err := Grid(data, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestGridPNG(t *testing.T) {
 	img.SetRGBA(1, 1, color.RGBA{0, 255, 0, 255})
 	var buf bytes.Buffer
 	png.Encode(&buf, img)
-	out, typ, err := Grid(buf.Bytes())
+	out, typ, err := Grid(buf.Bytes(), "")
 	if err != nil || typ != "image/png" {
 		t.Fatal(typ, err)
 	}
@@ -70,7 +70,7 @@ func TestGridPNG(t *testing.T) {
 	if c := color.RGBAModel.Convert(got.At(2*cell-gap, cell)).(color.RGBA); c != (color.RGBA{0, 0, 0, 255}) {
 		t.Errorf("gap %v", c)
 	}
-	if _, _, err := Grid([]byte("nope")); err == nil {
+	if _, _, err := Grid([]byte("nope"), ""); err == nil {
 		t.Error("no error for no picture")
 	}
 }

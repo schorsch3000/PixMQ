@@ -3,6 +3,7 @@ module github.com/schorsch3000/PixMQ
 go 1.27.2
 
 require (
+	github.com/HugoSmits86/nativewebp v1.3.0
 	github.com/eclipse/paho.mqtt.golang v1.5.2
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/image v0.48.0

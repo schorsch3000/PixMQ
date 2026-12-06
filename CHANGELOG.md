@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.7.0 — 2026-12-06
+
+- Scene previews download as GIF, APNG or WebP (lossless, animated), each
+  as Original or Grid. A GIF has at most 256 colours: the download window
+  says when a scene has more, and then shows it as an APNG. A download
+  renders the preview again with the same random effects and time.
+- HTTP API: `/api/v1/preview` and `/api/v1/grid` take `?format=apng` or
+  `webp`, the preview also `?grid=1`, `?seed=` and `?at=`; previews answer
+  with their number of colours (`X-Colors`).
+
 ## v0.6.2 — 2026-12-06
 
 - Web interface: a click on a scene's preview (overview and editor) shows

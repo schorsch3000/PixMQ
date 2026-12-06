@@ -1,7 +1,7 @@
 // Scenes: playlists of pictures, animations, drawn canvases, other scenes
 // and transitions, with a live preview while editing.
 
-import { h, icon, mount, api, run, toast, field, select, debounce, confirmDialog, promptDialog, validID, ID_PATTERN, thumb, preview, pixels, toggle, showMedia } from './lib.js';
+import { h, icon, mount, api, run, toast, field, select, debounce, confirmDialog, promptDialog, validID, ID_PATTERN, thumb, preview, pixels, toggle, viewer } from './lib.js';
 import { store, subscribe, saveConfig, deleteConfig, sceneName, screenName, command, screenIDs, controllingGroup } from './store.js';
 import { pickAsset } from './assets.js';
 import { opForm, opSummary, OP_TYPES } from './ops.js';
@@ -36,11 +36,11 @@ function usedBy(sceneID) {
 }
 
 // previewImage renders a scene document through the Juggler; a click
-// shows it large, to download.
+// shows it large, to download (showScene).
 function previewImage(doc, screen, cls = '', id = '') {
   const el = pixels({ class: cls });
   let url = null;
-  let blob = null;
+  let last = null; // what the shown preview was made of
   const err = h('p.msg.error', { hidden: true });
   const box = h('div.preview-frame.zoomable', {
     class: cls,
@@ -48,13 +48,15 @@ function previewImage(doc, screen, cls = '', id = '') {
     onclick: (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (blob) showMedia(blob, sceneName(id) || 'Scene', (id || 'scene') + '.gif');
+      if (last) showScene(id, last);
     },
   }, el, err);
   box.load = async (d, s) => {
     try {
       const q = s ? '?screen=' + encodeURIComponent(s) : '';
-      blob = await api('POST', '/preview' + q, d);
+      const res = await api('POST', '/preview' + q, d, { raw: true });
+      const blob = await res.blob();
+      last = { doc: structuredClone(d), screen: s, blob, seed: res.headers.get('X-Preview-Seed'), at: res.headers.get('X-Preview-Time'), colors: +res.headers.get('X-Colors') || 0 };
       if (url) URL.revokeObjectURL(url);
       url = URL.createObjectURL(blob);
       el.src = url;
@@ -69,6 +71,25 @@ function previewImage(doc, screen, cls = '', id = '') {
   if (doc) box.load(doc, screen);
   box.stop = () => url && URL.revokeObjectURL(url);
   return box;
+}
+
+// showScene shows a preview large. Downloads render it again with the same
+// random effects and time, in the format chosen; the view is an APNG when
+// the GIF of the preview lost colours.
+function showScene(id, p) {
+  const again = (params) => {
+    const q = new URLSearchParams({ seed: p.seed, at: p.at, ...params });
+    if (p.screen) q.set('screen', p.screen);
+    return api('POST', '/preview?' + q, p.doc);
+  };
+  viewer({
+    title: sceneName(id) || 'Scene',
+    formats: ['gif', 'apng', 'webp'],
+    colors: p.colors,
+    revoke: true,
+    fetchAs: async (mode, format) => (mode === 'original' && format === 'gif' ? p.blob : again({ format, ...(mode === 'grid' ? { grid: '1' } : {}) })),
+    load: async () => ({ src: URL.createObjectURL(p.colors > 256 ? await again({ format: 'apng' }) : p.blob), name: (id || 'scene') + '.gif' }),
+  });
 }
 
 export function scenesPage(root) {

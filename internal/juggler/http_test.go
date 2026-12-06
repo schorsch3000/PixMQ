@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -218,6 +219,29 @@ func TestHTTPPreviewAndUI(t *testing.T) {
 	}
 	if r, _, _, _ := g.Image[0].At(1, 1).RGBA(); r>>8 != 255 {
 		t.Error("the first frame is not red: no colour correction in previews")
+	}
+	if hdr.Get("X-Colors") == "" || hdr.Get("X-Preview-Seed") == "" || hdr.Get("X-Preview-Time") == "" {
+		t.Errorf("preview headers: %v", hdr)
+	}
+
+	// the same seed and time make the same preview, in other formats too
+	// (a random transition, a clock)
+	random := []byte(`{"v":1,"items":[{"type":"canvas","duration":"1s","layers":[{"op":"text","text":"{{time:15:04:05.000}}","x":0,"y":0}]},{"type":"transition","effect":"random"},{"type":"canvas","duration":"1s","layers":[{"op":"fill","gradient":["red","blue"],"angle":30}]}]}`)
+	_, first, h1 := auth("POST", "/api/v1/preview", "application/json", random)
+	again := "/api/v1/preview?seed=" + h1.Get("X-Preview-Seed") + "&at=" + h1.Get("X-Preview-Time")
+	if _, second, _ := auth("POST", again, "application/json", random); second != first {
+		t.Error("the same seed and time made another preview")
+	}
+	if code, body, h := auth("POST", again+"&format=apng&grid=1", "application/json", random); code != http.StatusOK || h.Get("Content-Type") != "image/apng" || !strings.Contains(body, "acTL") {
+		t.Errorf("apng grid: %d %s", code, h.Get("Content-Type"))
+	} else if n, _ := strconv.Atoi(h.Get("X-Colors")); n < 100 {
+		t.Errorf("a gradient and a fade: %d colours", n)
+	}
+	if code, _, h := auth("POST", again+"&format=webp", "application/json", random); code != http.StatusOK || h.Get("Content-Type") != "image/webp" {
+		t.Errorf("webp: %d %s", code, h.Get("Content-Type"))
+	}
+	if code, _, _ := auth("POST", again+"&format=bmp", "application/json", random); code != http.StatusBadRequest {
+		t.Errorf("unknown format: %d", code)
 	}
 	if code, body, _ := auth("POST", "/api/v1/preview", "", []byte(`{"v":1,"items":[{"type":"image"}]}`)); code != http.StatusUnprocessableEntity || !strings.Contains(body, "item 1") {
 		t.Errorf("broken scene: %d %s", code, body)

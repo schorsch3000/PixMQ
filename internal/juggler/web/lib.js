@@ -274,7 +274,7 @@ export function showImage(url) {
 // download format can be chosen; colors (the picture's number of colours)
 // warns when a GIF cannot keep them all.
 let viewMode = 'grid';
-let viewFormat = 'gif';
+let viewFormat = 'apng';
 const EXT = { 'image/gif': 'gif', 'image/apng': 'png', 'image/png': 'png', 'image/webp': 'webp', 'image/jpeg': 'jpg' };
 export function viewer({ title, load, fetchAs, formats = null, colors = 0, external = false, revoke = false }) {
   const led = pixels();

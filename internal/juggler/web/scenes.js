@@ -53,8 +53,10 @@ function previewImage(doc, screen, cls = '', id = '') {
   }, el, err);
   box.load = async (d, s) => {
     try {
-      const q = s ? '?screen=' + encodeURIComponent(s) : '';
-      const res = await api('POST', '/preview' + q, d, { raw: true });
+      // APNG: all colours, and much faster to make than a GIF
+      const q = new URLSearchParams({ format: 'apng' });
+      if (s) q.set('screen', s);
+      const res = await api('POST', '/preview?' + q, d, { raw: true });
       const blob = await res.blob();
       last = { doc: structuredClone(d), screen: s, blob, seed: res.headers.get('X-Preview-Seed'), at: res.headers.get('X-Preview-Time'), colors: +res.headers.get('X-Colors') || 0 };
       if (url) URL.revokeObjectURL(url);
@@ -74,8 +76,8 @@ function previewImage(doc, screen, cls = '', id = '') {
 }
 
 // showScene shows a preview large. Downloads render it again with the same
-// random effects and time, in the format chosen; the view is an APNG when
-// the GIF of the preview lost colours.
+// random effects and time, in the format chosen (the preview itself is
+// the APNG original).
 function showScene(id, p) {
   const again = (params) => {
     const q = new URLSearchParams({ seed: p.seed, at: p.at, ...params });
@@ -87,8 +89,8 @@ function showScene(id, p) {
     formats: ['gif', 'apng', 'webp'],
     colors: p.colors,
     revoke: true,
-    fetchAs: async (mode, format) => (mode === 'original' && format === 'gif' ? p.blob : again({ format, ...(mode === 'grid' ? { grid: '1' } : {}) })),
-    load: async () => ({ src: URL.createObjectURL(p.colors > 256 ? await again({ format: 'apng' }) : p.blob), name: (id || 'scene') + '.gif' }),
+    fetchAs: async (mode, format) => (mode === 'original' && format === 'apng' ? p.blob : again({ format, ...(mode === 'grid' ? { grid: '1' } : {}) })),
+    load: async () => ({ src: URL.createObjectURL(p.blob), name: (id || 'scene') + '.png' }),
   });
 }
 

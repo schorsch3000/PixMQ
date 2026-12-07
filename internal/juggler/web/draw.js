@@ -87,7 +87,7 @@ function painter(screen, w, hh, withTransition, sent) {
 
   const loadUnder = async () => {
     try {
-      const blob = await api('GET', `/screens/${encodeURIComponent(screen)}/preview`);
+      const blob = await api('GET', `/screens/${encodeURIComponent(screen)}/preview?format=apng`);
       const bmp = await createImageBitmap(blob);
       uctx.clearRect(0, 0, w, hh);
       uctx.drawImage(bmp, 0, 0, w, hh);

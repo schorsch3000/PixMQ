@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.7.2 — 2026-12-07
+
+- Web interface: previews of scenes and screens are APNGs instead of GIFs:
+  all colours, and about ten times faster to make. The download window
+  starts with APNG; GIF is still there. The API's previews stay GIFs
+  unless `?format=` says otherwise.
+
 ## v0.7.1 — 2026-12-07
 
 - Web interface: a click outside a dialog closes it, like Escape (not the

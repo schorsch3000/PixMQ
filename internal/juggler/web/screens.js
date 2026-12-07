@@ -27,7 +27,7 @@ function preview(id, cls = '') {
       return;
     }
     try {
-      const blob = await api('GET', `/screens/${encodeURIComponent(id)}/preview`);
+      const blob = await api('GET', `/screens/${encodeURIComponent(id)}/preview?format=apng`);
       if (url) URL.revokeObjectURL(url);
       url = URL.createObjectURL(blob);
       el.src = url;

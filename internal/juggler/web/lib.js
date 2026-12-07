@@ -413,6 +413,24 @@ export function promptDialog(title, { value = '', placeholder = '', hint = '', p
   });
 }
 
+// A click on the backdrop of a dialog closes it like Escape, except the
+// login. Press and release must both be outside it: a text selection that
+// ends outside does not count.
+const outside = (d, e) => {
+  const r = d.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+};
+let pressedOutside = null;
+document.addEventListener('pointerdown', (e) => {
+  pressedOutside = e.target instanceof HTMLDialogElement && outside(e.target, e) ? e.target : null;
+});
+document.addEventListener('click', (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDialogElement) || d !== pressedOutside || !outside(d, e) || d.classList.contains('login')) return;
+  if (d.requestClose) d.requestClose();
+  else if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close();
+});
+
 // modal shows content in a dialog; close() ends it.
 export function modal(build, { wide = false } = {}) {
   const d = h('dialog' + (wide ? '.wide' : ''));

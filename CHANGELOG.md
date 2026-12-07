@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.1 — 2026-12-07
+
+- Web interface: a click outside a dialog closes it, like Escape (not the
+  login).
+
 ## v0.7.0 — 2026-12-06
 
 - Scene previews download as GIF, APNG or WebP (lossless, animated), each

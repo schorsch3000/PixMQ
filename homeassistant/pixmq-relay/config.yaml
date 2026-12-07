@@ -1,7 +1,7 @@
 # Home Assistant app: the PixMQ relay. The version must be a released
 # relay image (ghcr.io/schorsch3000/pixmq-relay:<version>), see Dockerfile.
 name: PixMQ Relay
-version: "0.7.0"
+version: "0.7.1"
 slug: pixmq_relay
 description: Connects iDotMatrix LED displays over Bluetooth to MQTT for PixMQ
 url: https://github.com/schorsch3000/PixMQ

@@ -39,6 +39,7 @@ function placeholders(insert) {
     }, h('h2', 'Show a variable'), name, h('datalist', { id: 'var-names' }, known.map((n) => h('option', { value: n }))), fmt,
     h('p.hint', 'Numbers: %d, %.1f, %.2f; text: %s. Variables are set on the Variables page, with MQTT or from another topic.'),
     h('div.actions', h('button', { type: 'button', onclick: () => { dlg.close(); dlg.remove(); } }, 'Cancel'), h('button.primary', { type: 'submit' }, 'Insert'))));
+    dlg.addEventListener('close', () => dlg.remove());
     document.body.append(dlg);
     dlg.showModal();
     name.focus();
@@ -59,6 +60,7 @@ function placeholders(insert) {
     }, h('h2', 'Countdown to'), d, fmt,
     h('p.hint', '%d days, %h hours of the day, %H hours in total, %m / %M minutes, %s / %S seconds.'),
     h('div.actions', h('button', { type: 'button', onclick: () => { dlg.close(); dlg.remove(); } }, 'Cancel'), h('button.primary', { type: 'submit' }, 'Insert'))));
+    dlg.addEventListener('close', () => dlg.remove());
     document.body.append(dlg);
     dlg.showModal();
   };
